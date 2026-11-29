@@ -87,6 +87,10 @@
      còn placeholder thì web dùng số dư demo cục bộ và ghi rõ "chưa đồng bộ". */
   var API_BASE = "https://anhdev-balance.nhatdz2k011.workers.dev";
   var API_TIMEOUT_MS = 8000;
+  // Kho live tu backend Flask (Render free): cold start ~50s sau idle nen
+  // rieng request lay kho cho toi 60s — backendFetch (8s) khong du.
+  // Trong luc doi, kho cache / stock.json tinh van hien nhu cu.
+  var STOCK_LIVE_TIMEOUT_MS = 60000;
   var BOT_LINK = "https://t.me/devbn_bot";
   var SYNC = { mode:"syncing", updatedAt:null }; // mode: "syncing" | "live" | "saved" | "demo"
   // Số dư thật lấy từ bot; synced=false nghĩa là đang dùng số dư demo cục bộ.
@@ -1285,6 +1289,10 @@
     var savedAt = when ? " (bản lưu lúc " + when + ")" : "";
     if (label === "saved"){
       setSyncStatus("saved", "Đã đồng bộ kho trực tiếp" + savedAt + " · " + totalAccounts + " tài khoản sẵn có — Giao dịch tự động trên Web hoặc qua @devbn_bot.");
+    } else if (label === "live"){
+      // Kho live tu DB backend (GET /api/shop/stock): hien ro "Kho live"
+      // + gio cap nhat de phan biet voi ban luu stock.json (label saved).
+      setSyncStatus("live", "Kho live · cập nhật lúc " + when + " · " + totalAccounts + " tài khoản sẵn có — Giao dịch tự động trên Web hoặc qua @devbn_bot.");
     } else {
       setSyncStatus("live", "Đã đồng bộ kho trực tiếp" + syncedAt + " · " + totalAccounts + " tài khoản sẵn có — Giao dịch tự động trên Web hoặc qua @devbn_bot.");
     }
@@ -1343,6 +1351,29 @@
     var age = Date.now() - new Date(data.updated_at).getTime();
     return !isNaN(age) && age <= 7*24*60*60*1000;
   }
+  /* ===== KHO LIVE TU BACKEND (GET /api/shop/stock) ======================
+     Lay tron catalog 1 lan (per_page=20000, sort=shuffle) de giu NGUYEN
+     moi hanh vi ben client: shuffle khi tai, phan trang 12/trang, search
+     gan dung tren search index, muc white tach rieng. Chi field hien thi
+     (khong tk/mk) — backend da loc san acc da ban (status='available')
+     nen khong can loc them bang sold-codes. Timeout rieng 60s vi Render
+     cold start ~50s; backendFetch chi cho 8s nen khong dung duoc o day.
+     Loi nao cung reject im lang de syncStock() fallback ve stock.json. */
+  function fetchLiveStock(){
+    if (!backendReady()) return Promise.reject(new Error("backend chua cau hinh"));
+    var ctrl = new AbortController();
+    var timer = setTimeout(function(){ ctrl.abort(); }, STOCK_LIVE_TIMEOUT_MS);
+    return fetch(API_BASE_URL.replace(/\/$/, "") + "/api/shop/stock?per_page=20000&sort=shuffle", { cache:"no-store", signal: ctrl.signal })
+      .then(function(r){
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function(data){
+        clearTimeout(timer);
+        if (!data || !data.ok || !Array.isArray(data.accounts) || !data.updated_at) throw new Error("kho live khong hop le");
+        return data;
+      }, function(err){ clearTimeout(timer); throw err; });
+  }
   function syncStock(){
     document.dispatchEvent(new CustomEvent("anhdev:stock-syncing"));
     /* Chua co kho that thi hien skeleton thay cho luoi trong — kho ve la
@@ -1351,16 +1382,29 @@
     var hadLiveStock = (SYNC.mode === "live" || SYNC.mode === "saved");
     setSyncStatus("syncing", "Đang đồng bộ kho thật...");
     if (!hadLiveStock) showStockSkeleton();
-    // Nguồn kho thật duy nhất: stock.json tĩnh trong repo (cùng GitHub
-    // Pages). Admin API /api/stock trên host chưa chạy được (app Flask
-    // không spawn) nên KHÔNG gọi API nữa — tránh chờ timeout rồi mới
-    // fallback. stock.json quá 7 ngày thì dùng catalog mẫu.
+    // Thu tu uu tien: (1) kho live tu backend, (2) stock.json tinh tren
+    // GitHub Pages (fallback), (3) catalog mau. Hai nguon (1)+(2) chay
+    // SONG SONG: kho live co the mat ~50s (Render cold start) trong khi
+    // stock.json ve nhanh — luoi hien stock.json truoc roi kho live ve
+    // se thay the (liveDone chan stock.json ghi de lai kho live moi hon).
+    // Backend down/loi thi stock.json van chay nhu cu, khong trang trang.
+    var liveDone = false;
+    var fromLive = function(){
+      return fetchLiveStock()
+        .then(function(data){
+          liveDone = true;
+          idbPut("stock", { data:data, savedAt: Date.now() });
+          useLiveStock(data, "live");
+          return true;
+        });
+    };
     var fromNetwork = function(){
       return fetch("stock.json", { cache:"no-store" })
         .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
         .then(function(data){
           if (!data || !data.ok || !Array.isArray(data.accounts) || !data.updated_at) throw new Error("stock.json không hợp lệ");
           if (!stockAgeOk(data)) throw new Error("stock.json quá cũ");
+          if (liveDone) return true; // kho live moi hon da ve — giu lai
           idbPut("stock", { data:data, savedAt: Date.now() });
           useLiveStock(data, "saved");
           return true;
@@ -1372,8 +1416,9 @@
         useLiveStock(cached.data, "saved"); // hiện kho cache ngay — lần sau vào lại là thấy liền
         shownFromCache = true;
       }
+      fromLive().catch(function(){ /* live loi -> stock.json lo phan con lai */ });
       return fromNetwork().catch(function(){
-        if (!shownFromCache) useDemoStock();
+        if (!shownFromCache && !liveDone) useDemoStock();
       });
     });
   }
