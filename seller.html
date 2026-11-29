@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://anhdev-store-backend.onrender.com; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'">
+<title>AnhDev Seller — Quản lý gian hàng</title>
+<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="seller.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="container header-inner">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5"/><path d="M5 10v10h14V10"/><path d="M9.5 20v-6h5v6"/></svg>
+      <span>AnhDev Seller</span>
+    </div>
+    <div class="user-chip hidden" id="chip">
+      <span class="who" id="who"></span>
+      <button class="btn btn-secondary" id="logoutBtn" type="button">Đăng xuất</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <!-- Đăng nhập -->
+  <section id="loginSec" class="login-wrap">
+    <div class="card">
+      <p class="eyebrow">AnhDev Store · Gian hàng</p>
+      <h2 class="mt-2">Đăng nhập để bán hàng</h2>
+      <p class="sub">Đăng nhập bằng tài khoản web của bạn. Chưa có tài khoản thì đăng ký trên store rồi quay lại đây.</p>
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="loginUser">Tên đăng nhập</label>
+          <input class="input" id="loginUser" type="text" autocomplete="username" placeholder="Tên đăng nhập" required>
+        </div>
+        <div class="field">
+          <label for="loginPass">Mật khẩu</label>
+          <input class="input" id="loginPass" type="password" autocomplete="current-password" placeholder="Mật khẩu" required>
+        </div>
+        <button class="btn btn-primary w-full" id="loginBtn" type="submit">Đăng nhập</button>
+        <p class="err" id="loginErr" role="alert"></p>
+      </form>
+      <p class="note">Trang không lưu mật khẩu và không lưu phiên đăng nhập sau khi đóng tab.</p>
+    </div>
+  </section>
+
+  <!-- Bảng điều khiển: ẩn mặc định, chỉ hiện sau khi /api/auth/me xác nhận -->
+  <section id="dashSec" class="hidden">
+    <p class="admin-note hidden" id="adminNote">Bạn đang xem với quyền admin — chỉ xem, không đăng acc hộ seller. Duyệt gian hàng và đặt phí ở trang admin.</p>
+
+    <!-- Tài khoản thường: đăng ký mở gian hàng -->
+    <section id="regSec" class="card hidden">
+      <h3>Đăng ký bán hàng</h3>
+      <p class="sub">Gửi tên gian hàng bạn muốn mở. Admin duyệt xong, tài khoản của bạn thành seller và gian hàng hiện lên store ở mục “Gian hàng”.</p>
+      <div class="field">
+        <label for="shopName">Tên gian hàng</label>
+        <input class="input" id="shopName" type="text" placeholder="Ví dụ: Shop Acc AnhDev" maxlength="60" autocomplete="off">
+      </div>
+      <button class="btn btn-primary" id="regBtn" type="button">Gửi yêu cầu mở gian hàng</button>
+      <p class="err" id="regErr" role="alert"></p>
+      <div id="regStatus" class="reg-status hidden" role="status"></div>
+    </section>
+
+    <!-- Seller (và admin xem read-only): dashboard gian hàng -->
+    <section id="sellerSec" class="hidden">
+      <div class="card shop-head">
+        <div>
+          <p class="eyebrow">Gian hàng của bạn</p>
+          <h2 class="mt-2" id="shopNameHead">—</h2>
+          <p class="sub" id="shopMeta">—</p>
+        </div>
+        <span class="status-pill" id="shopStatus">—</span>
+      </div>
+      <p class="fee-line" id="feeLine">Đang tải phí bán hàng…</p>
+
+      <div class="bento section-gap">
+        <div class="card col-3">
+          <p class="stat-label">Acc đang bán</p>
+          <p class="stat-num" id="statSelling">—</p>
+          <p class="note">acc đang niêm yết</p>
+        </div>
+        <div class="card col-3">
+          <p class="stat-label">Đã bán</p>
+          <p class="stat-num" id="statSold">—</p>
+          <p class="note">acc đã bán được</p>
+        </div>
+        <div class="card col-3">
+          <p class="stat-label">Doanh thu</p>
+          <p class="stat-num" id="statRevenue">—</p>
+          <p class="note">doanh thu chờ đối soát</p>
+        </div>
+        <div class="card col-3">
+          <p class="stat-label">Phí</p>
+          <p class="stat-num" id="statFees">—</p>
+          <p class="note">tổng phí đã tính</p>
+        </div>
+      </div>
+
+      <section class="card section-gap">
+        <div class="row-flex">
+          <h3 class="mb-0">Acc đang bán</h3>
+          <button class="btn btn-secondary" id="listingsRefreshBtn" type="button">Tải lại</button>
+        </div>
+        <p class="sub">Các acc bạn đã đăng lên gian hàng và chưa bán.</p>
+        <div id="listingsOut" class="out-block"></div>
+      </section>
+
+      <section class="card section-gap" id="listSec">
+        <h3>Đăng acc bán</h3>
+        <p class="sub">Đăng nhiều acc cùng lúc, tối đa 100 acc/lần. Chế độ Nhập nhanh và JSON dùng 1 acc mỗi dòng / 1 object mỗi mục, dạng username|password hoặc username|password|price|kind|rank. Dòng trống và dòng bắt đầu bằng # được bỏ qua. Kind là random, info hoặc white (mặc định random).</p>
+        <div class="tab-row" role="tablist" aria-label="Chế độ nhập tài khoản">
+          <button class="btn btn-secondary tab-btn active" id="listTabChat" type="button" role="tab" aria-selected="true">Nhập nhanh</button>
+          <button class="btn btn-secondary tab-btn" id="listTabJson" type="button" role="tab" aria-selected="false">JSON</button>
+        </div>
+        <div id="listChatPane" class="tab-pane">
+          <div class="field">
+            <label for="listChat">Danh sách acc — mỗi dòng 1 acc</label>
+            <textarea class="input bulk-ta" id="listChat" rows="8" placeholder="fakeuser123|fakepass123&#10;fakeuser456|fakepass456|18000|info|Cao Thủ"></textarea>
+          </div>
+          <button class="btn btn-primary" id="listChatBtn" type="button">Đăng acc bán</button>
+        </div>
+        <div id="listJsonPane" class="tab-pane hidden">
+          <div class="field">
+            <label for="listJson">Mảng JSON các account</label>
+            <textarea class="input bulk-ta" id="listJson" rows="8" placeholder='[{"username":"fakeuser123","password":"fakepass123","price":18000,"kind":"random"}]'></textarea>
+          </div>
+          <button class="btn btn-primary" id="listJsonBtn" type="button">Đăng acc bán</button>
+        </div>
+        <p class="err" id="listErr" role="alert"></p>
+        <div id="listOut" class="out-block"></div>
+      </section>
+
+      <section class="card section-gap">
+        <h3>Lịch sử bán &amp; phí</h3>
+        <p class="sub">Mỗi acc bán được tính phí theo mức phí hiện hành. Doanh thu ở đây là số chờ đối soát — tiền về seller tính sau, chưa cộng vào số dư.</p>
+        <div id="salesOut" class="out-block"></div>
+      </section>
+
+      <section class="card section-gap support-box">
+        <h3>Hỗ trợ</h3>
+        <p class="sub">Cần duyệt gian hàng gấp, đối soát doanh thu, hoặc rút tiền? Liên hệ admin qua Telegram — ghi rõ tên tài khoản web và tên gian hàng của bạn.</p>
+        <a class="btn btn-primary" href="https://t.me/devbn_bot" target="_blank" rel="noopener noreferrer">Nhắn admin qua Telegram @devbn_bot</a>
+        <p class="note">Admin trả lời trong giờ hành chính. Đừng gửi tài khoản/mật khẩu acc game qua chat.</p>
+      </section>
+    </section>
+  </section>
+</main>
+
+<footer>
+  <div class="container">AnhDev Seller · không hiển thị tài khoản/mật khẩu acc game.</div>
+</footer>
+
+<div id="toast" aria-live="polite"></div>
+
+<script src="seller.js" defer></script>
+</body>
+</html>

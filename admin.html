@@ -203,6 +203,12 @@
           <h3 class="mb-0">Tài khoản web</h3>
           <button class="btn btn-secondary" id="usersBtn" type="button">Tải danh sách</button>
         </div>
+        <div class="tab-row" role="group" aria-label="Lọc tài khoản theo vai trò">
+          <button class="btn btn-secondary tab-btn active" id="roleFilterAll" type="button" data-role="all" aria-pressed="true">Tất cả</button>
+          <button class="btn btn-secondary tab-btn" id="roleFilterUser" type="button" data-role="user" aria-pressed="false">User</button>
+          <button class="btn btn-secondary tab-btn" id="roleFilterAdmin" type="button" data-role="admin" aria-pressed="false">Admin</button>
+          <button class="btn btn-secondary tab-btn" id="roleFilterSeller" type="button" data-role="seller" aria-pressed="false">Seller</button>
+        </div>
         <div id="usersOut" class="out-block"></div>
         <p class="err" id="usersErr" role="alert"></p>
       </div>
@@ -227,6 +233,40 @@
         <p class="err" id="pwErr" role="alert"></p>
         <div id="pwOut" class="out-block"></div>
       </div>
+    </section>
+
+    <section class="card section-gap">
+      <div class="row-flex">
+        <h3 class="mb-0">Duyệt gian hàng</h3>
+        <button class="btn btn-secondary" id="sellerReqBtn" type="button">Tải danh sách</button>
+      </div>
+      <p class="sub">Yêu cầu mở gian hàng của user, mới nhất ở trên. Duyệt để tài khoản thành seller và tạo gian hàng, Từ chối để đóng yêu cầu.</p>
+      <div id="sellerReqOut" class="out-block"></div>
+      <p class="err" id="sellerReqErr" role="alert"></p>
+    </section>
+
+    <section class="card section-gap">
+      <div class="row-flex">
+        <h3 class="mb-0">Phí gian hàng</h3>
+        <button class="btn btn-secondary" id="feeLoadBtn" type="button">Tải phí hiện tại</button>
+      </div>
+      <p class="sub">Phí admin thu trên mỗi acc seller bán được. Percent = % giá bán, Fixed = số tiền cố định (đ) mỗi acc.</p>
+      <div id="feeOut" class="out-block"></div>
+      <div class="search-row">
+        <div class="field">
+          <label for="feeType">Loại phí</label>
+          <select class="input" id="feeType">
+            <option value="percent">Theo % giá bán</option>
+            <option value="fixed">Cố định mỗi acc (đ)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="feeValue">Giá trị</label>
+          <input class="input mono" id="feeValue" type="number" step="any" min="0" placeholder="10" autocomplete="off">
+        </div>
+        <button class="btn btn-primary" id="feeSaveBtn" type="button">Lưu phí</button>
+      </div>
+      <p class="err" id="feeErr" role="alert"></p>
     </section>
   </section>
 </main>

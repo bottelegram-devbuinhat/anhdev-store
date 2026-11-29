@@ -4,6 +4,12 @@
 const A = "https://anhdev-store-backend.onrender.com";
 let T = "";
 let U = null;
+/* Loc role: usersCache = danh sach user da load (loc client-side, khong
+   goi API moi); roleFilter = all|user|admin|seller; usersLoaded = da
+   tai danh sach lan nao chua. */
+let usersCache = [];
+let usersLoaded = false;
+let roleFilter = "all";
 
 function el(i){ return document.getElementById(i); }
 function ce(t, c, x){
@@ -232,6 +238,8 @@ async function loadDash(){
   } catch (e) { el("statStock").textContent = "—"; }
   loadSold();
   loadMusic();
+  loadSellerRequests();
+  loadSellerFee();
 }
 
 async function loadSold(){
@@ -445,37 +453,65 @@ async function loadUsers(quiet){
   err("usersErr", "");
   try {
     let d = await api("/api/admin/users");
-    clr(o);
-    if (!d.users || d.users.length === 0) {
-      o.appendChild(emptyBox("Chưa có tài khoản web nào.", [
-        ["path", { d: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" }],
-        ["circle", { cx: "9", cy: "7", r: "4" }],
-        ["path", { d: "M23 21v-2a4 4 0 0 0-3-3.87" }],
-        ["path", { d: "M16 3.13a4 4 0 0 1 0 7.75" }]
-      ]));
-      return;
-    }
-    let r = d.users.map(function(v){
-      let s = ce("button", "btn btn-secondary btn-sm", "Sửa");
-      s.type = "button";
-      s.addEventListener("click", function(){ startUserEdit(v, s); });
-      return [
-        { t: v.username, c: "code" },
-        { t: v.role },
-        { t: fmt(v.balance), c: "num" },
-        { t: v.telegram_id || "", c: "mono" },
-        { t: v.created_at || "", c: "mono" },
-        { e: s, c: "act" }
-      ];
-    });
-    o.appendChild(tbl(
-      [{ t: "Tài khoản" }, { t: "Vai trò" }, { t: "Số dư (đ)", c: "num" }, { t: "Telegram" }, { t: "Ngày tạo" }, { t: "" }],
-      r
-    ));
+    usersCache = d.users || [];
+    usersLoaded = true;
+    renderUsers();
   } catch (e) {
     clr(o);
     o.appendChild(ce("p", "err", "Không tải được danh sách: " + e.message));
   }
+}
+
+/* Ve lai bang user tu usersCache theo roleFilter (loc client-side, khong
+   goi API). Goi sau loadUsers, sau doi chip loc, hoac khi can ve lai. */
+function renderUsers(){
+  let o = el("usersOut");
+  clr(o);
+  if (!usersLoaded) {
+    o.appendChild(ce("p", "note", "Bấm “Tải danh sách” để xem tài khoản web."));
+    return;
+  }
+  let list = usersCache.filter(function(v){
+    return roleFilter === "all" || v.role === roleFilter;
+  });
+  if (!list.length) {
+    o.appendChild(emptyBox(roleFilter === "all" ? "Chưa có tài khoản web nào." : "Không có tài khoản nào có vai trò “" + roleFilter + "”.", [
+      ["path", { d: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" }],
+      ["circle", { cx: "9", cy: "7", r: "4" }],
+      ["path", { d: "M23 21v-2a4 4 0 0 0-3-3.87" }],
+      ["path", { d: "M16 3.13a4 4 0 0 1 0 7.75" }]
+    ]));
+    return;
+  }
+  let r = list.map(function(v){
+    let s = ce("button", "btn btn-secondary btn-sm", "Sửa");
+    s.type = "button";
+    s.addEventListener("click", function(){ startUserEdit(v, s); });
+    return [
+      { t: v.username, c: "code" },
+      { t: v.role },
+      { t: fmt(v.balance), c: "num" },
+      { t: v.telegram_id || "", c: "mono" },
+      { t: v.created_at || "", c: "mono" },
+      { e: s, c: "act" }
+    ];
+  });
+  o.appendChild(tbl(
+    [{ t: "Tài khoản" }, { t: "Vai trò" }, { t: "Số dư (đ)", c: "num" }, { t: "Telegram" }, { t: "Ngày tạo" }, { t: "" }],
+    r
+  ));
+}
+
+/* Doi chip loc role: chi doi trang thai chip + ve lai tu cache, khong
+   goi API moi. */
+function setRoleFilter(r){
+  roleFilter = r;
+  [["all", "roleFilterAll"], ["user", "roleFilterUser"], ["admin", "roleFilterAdmin"], ["seller", "roleFilterSeller"]].forEach(function(z){
+    let b = el(z[1]);
+    b.classList.toggle("active", z[0] === r);
+    b.setAttribute("aria-pressed", z[0] === r ? "true" : "false");
+  });
+  renderUsers();
 }
 
 /* Sua 1 user ngay trong bang: o So du thanh input so, o Vai tro thanh
@@ -497,7 +533,7 @@ function startUserEdit(v, btn){
   tds[2].appendChild(balIn);
   let roleSel = ce("select", "input");
   roleSel.setAttribute("aria-label", "Vai trò mới của " + v.username);
-  ["user", "admin"].forEach(function(r){
+  ["user", "admin", "seller"].forEach(function(r){
     let o = ce("option", "", r);
     o.value = r;
     if (r === v.role) o.selected = true;
@@ -505,6 +541,14 @@ function startUserEdit(v, btn){
   });
   clr(tds[1]);
   tds[1].appendChild(roleSel);
+  /* Khoa tu ha cap: dong cua chinh admin dang dang nhap thi khoa select
+     vai tro (chi sua duoc so du); lop 2 o saveUserEdit chan POST doi role. */
+  if (U && v.username === U.username) {
+    roleSel.disabled = true;
+    tds[1].appendChild(document.createTextNode(" "));
+    tds[1].appendChild(ce("span", "note", "Không thể đổi vai trò của chính mình."));
+    err("usersErr", "Không thể đổi vai trò của chính mình.");
+  }
   let save = ce("button", "btn btn-primary btn-sm", "Lưu");
   save.type = "button";
   let cancel = ce("button", "btn btn-secondary btn-sm", "Hủy");
@@ -526,6 +570,12 @@ async function saveUserEdit(v, balIn, roleSel, btn){
     return;
   }
   let newRole = roleSel.value;
+  /* Lop 2 chong tu ha cap: khong cho POST doi role cua chinh minh
+     (ke ca khi select bi bat lai bang devtools); tra ve truoc moi fetch. */
+  if (U && v.username === U.username && newRole !== v.role) {
+    err("usersErr", "Không thể đổi vai trò của chính mình.");
+    return;
+  }
   if (n === v.balance && newRole === v.role) { loadUsers(true); return; }
   lock(btn, true);
   try {
@@ -885,6 +935,139 @@ async function delMusic(f, btn){
   }
 }
 
+/* ---------- Duyệt gian hàng ---------- */
+
+/* Chuan hoa list request: backend tra {requests:[...]} (hoac mang tran);
+   cac dang khac tra ve []. */
+function normSellerRequests(d){
+  let a = (d && (d.requests || d.data)) || (Array.isArray(d) ? d : []);
+  if (!Array.isArray(a)) return [];
+  return a.filter(function(v){ return v && typeof v === "object"; });
+}
+function sellerStatusText(s){
+  if (s === "approved") return "Đã duyệt";
+  if (s === "rejected") return "Đã từ chối";
+  return "Chờ duyệt";
+}
+
+async function loadSellerRequests(){
+  skel("sellerReqOut", 3);
+  let o = el("sellerReqOut");
+  err("sellerReqErr", "");
+  try {
+    let d = await api("/api/seller/requests");
+    let a = normSellerRequests(d);
+    clr(o);
+    if (!a.length) {
+      o.appendChild(emptyBox("Chưa có yêu cầu mở gian hàng nào.", [
+        ["path", { d: "M12 2 3 7v10l9 5 9-5V7l-9-5Z" }],
+        ["path", { d: "M12 22V12" }]
+      ]));
+      return;
+    }
+    let r = a.map(function(v){
+      let act;
+      if (v.status === "pending" || !v.status) {
+        let ok = ce("button", "btn btn-primary btn-sm", "Duyệt");
+        ok.type = "button";
+        ok.addEventListener("click", function(){ decideSellerRequest(v.id, "approve", ok); });
+        let no = ce("button", "btn btn-danger btn-sm", "Từ chối");
+        no.type = "button";
+        no.addEventListener("click", function(){ decideSellerRequest(v.id, "reject", no); });
+        act = ce("span");
+        act.appendChild(ok);
+        act.appendChild(document.createTextNode(" "));
+        act.appendChild(no);
+      } else {
+        act = ce("span", "", sellerStatusText(v.status));
+      }
+      return [
+        { t: v.username, c: "code" },
+        { t: v.shop_name || "" },
+        { t: v.created_at || "", c: "mono" },
+        { t: sellerStatusText(v.status) },
+        { e: act, c: "act" }
+      ];
+    });
+    o.appendChild(tbl(
+      [{ t: "Tài khoản" }, { t: "Tên gian hàng" }, { t: "Ngày gửi" }, { t: "Trạng thái" }, { t: "" }],
+      r
+    ));
+  } catch (e) {
+    clr(o);
+    o.appendChild(ce("p", "err", "Không tải được danh sách yêu cầu: " + e.message));
+  }
+}
+
+async function decideSellerRequest(id, action, btn){
+  let verb = action === "approve" ? "Duyệt" : "Từ chối";
+  if (!confirm(verb + " yêu cầu mở gian hàng này?")) return;
+  err("sellerReqErr", "");
+  btn.disabled = true;
+  try {
+    await api("/api/admin/seller/requests/" + encodeURIComponent(id) + "/" + action, { method: "POST", body: {} });
+    toast(action === "approve" ? "Đã duyệt gian hàng." : "Đã từ chối yêu cầu mở gian hàng.", true);
+    loadSellerRequests();
+  } catch (e) {
+    err("sellerReqErr", e.status === 404 ? "Không tìm thấy yêu cầu này." : e.status === 409 ? "Yêu cầu này đã được xử lý rồi." : ("Lỗi: " + e.message));
+    btn.disabled = false;
+  }
+}
+
+/* ---------- Phí gian hàng ---------- */
+
+function feeLabel(t, v){
+  if (t === "fixed") return fmt(v) + "đ mỗi acc";
+  return String(v) + "% giá bán";
+}
+
+async function loadSellerFee(){
+  let o = el("feeOut");
+  err("feeErr", "");
+  try {
+    let d = await api("/api/seller/fee");
+    let t = d.fee_type || (d.settings && d.settings.fee_type) || "percent";
+    let v = d.fee_value != null ? d.fee_value : (d.settings && d.settings.fee_value);
+    clr(o);
+    if (v == null || (t !== "percent" && t !== "fixed")) {
+      o.appendChild(ce("p", "err", "Không đọc được phí hiện tại."));
+      return;
+    }
+    o.appendChild(tbl(null, kv([
+      ["Loại phí", t === "percent" ? "Theo % giá bán" : "Cố định mỗi acc", ""],
+      ["Giá trị", feeLabel(t, v), "num"]
+    ])));
+    el("feeType").value = t;
+    el("feeValue").value = String(v);
+  } catch (e) {
+    clr(o);
+    o.appendChild(ce("p", "err", "Không tải được phí hiện tại: " + e.message));
+  }
+}
+
+async function saveSellerFee(){
+  let b = el("feeSaveBtn");
+  let t = el("feeType").value;
+  let raw = String(el("feeValue").value).trim();
+  err("feeErr", "");
+  if (t !== "percent" && t !== "fixed") { err("feeErr", "Chọn loại phí hợp lệ (percent hoặc fixed)."); return; }
+  let v = Number(raw);
+  if (raw === "" || isNaN(v) || !isFinite(v)) { err("feeErr", "Nhập giá trị phí hợp lệ."); return; }
+  /* Backend chỉ nhận int: số thập phân (vd 10.5) sẽ bị backend trả 400,
+     nên chặn ngay ở frontend — báo lỗi ở feeErr, không gọi fetch. */
+  if (!Number.isInteger(v)) { err("feeErr", "Phí phải là số nguyên (không nhập số thập phân)."); return; }
+  if (t === "percent" && (v < 0 || v > 100)) { err("feeErr", "Phí percent phải từ 0–100."); return; }
+  if (t === "fixed" && v < 0) { err("feeErr", "Phí cố định phải >= 0."); return; }
+  lock(b, true);
+  try {
+    await api("/api/admin/settings/seller-fee", { method: "POST", body: { fee_type: t, fee_value: v } });
+    toast("Đã lưu phí gian hàng: " + feeLabel(t, v) + ".", true);
+    loadSellerFee();
+  } catch (e) {
+    err("feeErr", "Lỗi: " + e.message);
+  } finally { lock(b, false); }
+}
+
 el("loginForm").addEventListener("submit", doLogin);
 el("logoutBtn").addEventListener("click", doLogout);
 el("searchBtn").addEventListener("click", doSearch);
@@ -895,6 +1078,13 @@ el("setBalBtn").addEventListener("click", function(){ doBal("set"); });
 el("addBalBtn").addEventListener("click", function(){ doBal("add"); });
 el("checkBalBtn").addEventListener("click", doCheck);
 el("usersBtn").addEventListener("click", function(){ loadUsers(false); });
+el("roleFilterAll").addEventListener("click", function(){ setRoleFilter("all"); });
+el("roleFilterUser").addEventListener("click", function(){ setRoleFilter("user"); });
+el("roleFilterAdmin").addEventListener("click", function(){ setRoleFilter("admin"); });
+el("roleFilterSeller").addEventListener("click", function(){ setRoleFilter("seller"); });
+el("sellerReqBtn").addEventListener("click", loadSellerRequests);
+el("feeLoadBtn").addEventListener("click", loadSellerFee);
+el("feeSaveBtn").addEventListener("click", saveSellerFee);
 el("pwBtn").addEventListener("click", doChangePassword);
 el("bulkTabChat").addEventListener("click", function(){ setBulkTab("chat"); });
 el("bulkTabJson").addEventListener("click", function(){ setBulkTab("json"); });
@@ -955,4 +1145,11 @@ checkSession();
    apiUpload = gọi API upload file multipart (chỉ gắn Bearer, không set Content-Type)
    normMusic = chuẩn hoá danh sách nhạc (tracks/music/items/files/data, chuỗi hoặc object)
    fmtSize = định dạng dung lượng B/KB/MB · loadMusic = tải danh sách nhạc (GET /api/music/list)
-   doMusicUpload = tải file nhạc lên (POST /api/admin/music/upload) · delMusic = xóa 1 bài nhạc (DELETE /api/admin/music/:filename) */
+   doMusicUpload = tải file nhạc lên (POST /api/admin/music/upload) · delMusic = xóa 1 bài nhạc (DELETE /api/admin/music/:filename)
+   usersCache = danh sach user da load (loc client-side) · usersLoaded = da tai danh sach lan nao chua
+   roleFilter = bo loc role hien tai (all/user/admin/seller) · renderUsers = ve bang user tu cache theo roleFilter
+   setRoleFilter = doi chip loc role (khong goi API) · normSellerRequests = chuan hoa list yeu cau mo gian hang
+   sellerStatusText = dich status request (pending/approved/rejected) · loadSellerRequests = tai list yeu cau (GET /api/seller/requests)
+   decideSellerRequest = duyet/tu choi yeu cau (POST /api/admin/seller/requests/:id/approve|reject)
+   feeLabel = dinh dang phi (percent % / fixed đ) · loadSellerFee = tai phi hien tai (GET /api/seller/fee)
+   saveSellerFee = luu phi moi (POST /api/admin/settings/seller-fee, chi nhan so nguyen, percent 0-100, fixed >= 0) */

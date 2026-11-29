@@ -1,0 +1,14 @@
+/* AnhDev Seller — style riêng cho seller.html (dùng chung token admin.css). */
+.shop-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.shop-head h2{overflow-wrap:anywhere}
+.status-pill{display:inline-flex;align-items:center;font-family:var(--font-mono);font-size:0.8125rem;font-weight:600;border-radius:var(--radius-full);padding:6px 14px;border:1px solid var(--border-strong);color:var(--text-secondary);white-space:nowrap}
+.status-pill.ok{color:var(--status-success);border-color:var(--status-success)}
+.status-pill.warn{color:var(--status-warning);border-color:var(--status-warning)}
+.status-pill.bad{color:var(--status-danger);border-color:var(--status-danger)}
+.fee-line{margin-top:16px;background-color:var(--accent-subtle);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:12px 16px;color:var(--text-primary);font-size:0.9375rem}
+.admin-note{margin-bottom:16px;background-color:var(--accent-subtle);border:1px solid var(--border-strong);border-left:3px solid var(--accent-primary);border-radius:var(--radius-sm);padding:12px 16px;color:var(--text-primary);font-size:0.875rem}
+.reg-status{margin-top:16px;background-color:var(--bg-elevated);border:1px solid var(--border-subtle);border-left:3px solid var(--status-warning);border-radius:var(--radius-sm);padding:12px 16px;color:var(--text-primary);font-size:0.875rem}
+.reg-status.ok{border-left-color:var(--status-success)}
+.reg-status.bad{border-left-color:var(--status-danger)}
+.support-box .btn{margin-top:4px}
+@media (max-width:768px){.shop-head{flex-direction:column}}
