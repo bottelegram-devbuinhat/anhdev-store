@@ -20,6 +20,9 @@
      E. URL bai hat: filename -> BASE + /api/music/<file>; url tuyet
         doi giu nguyen; bai khong co url/filename bi loc bo.
      F. Doi ngon ngu VI -> EN: aria-label doi theo.
+     G. Ten bai dai khong bi cat (fix 29/11): thanh truot am luong an
+        o moi co man hinh, thanh phat rong 420px, icon loa la mute
+        toggle (click + ban phim), ten bai day du trong JS.
    ============================================================================ */
 const fs = require("fs");
 const path = require("path");
@@ -284,6 +287,52 @@ async function scenarioF() {
     w.q("mpFab").getAttribute("aria-label"));
 }
 
+/* ---- G. Ten bai dai khong bi cat (fix 29/11) ---- */
+async function scenarioG() {
+  const LONG = "Hoa Su Nha Nang H2K Cukak Remix";
+  const w = makeWindow({ songs: [{ filename: "long.mp3", title: LONG }], randomSeq: [0.1] });
+  await flush();
+  const vol = w.q("mpVol");
+  const volLabel = w.doc.querySelector(".mp-vol");
+  const audio = w.q("mpAudio");
+  /* g1: thanh truot an o ca desktop (viewport jsdom mac dinh 1024px,
+     khong roi vao media <=420px) — truoc day chi an o <=420px. */
+  check("g1. thanh truot am luong AN o moi co man hinh (ke ca desktop)",
+    w.win.getComputedStyle(vol).display === "none",
+    "display=" + w.win.getComputedStyle(vol).display);
+  check("g1b. CSS an thanh truot bang rule co ban, khong chi trong media query",
+    /\.mp-vol input\[type="range"\]\{display:none;\}/.test(mpCss));
+  /* g2: thanh phat rong ra 420px (truoc 360px) de ten bai co them cho. */
+  check("g2. thanh phat rong 420px tren desktop (truoc 360px)",
+    /width:\s*min\(420px,\s*calc\(100vw - 32px\)\)/.test(mpCss));
+  /* g3: JS giu nguyen ten bai day du, khong cat chuoi truoc khi hien. */
+  check("g3. ten bai dai hien DAY DU (khong bi cat thanh 'Ho...')",
+    w.q("mpTitle").textContent === LONG, w.q("mpTitle").textContent);
+  /* g4: icon loa la mute toggle — bam 1 lan tat tieng, bam nua bat lai,
+     volume giu nguyen (mute dung audio.muted, khong doi volume). */
+  const volBefore = audio.volume;
+  click(w.win, volLabel);
+  check("g4. bam icon loa: tat tieng (muted=true, class is-muted, aria-pressed)",
+    audio.muted === true && volLabel.classList.contains("is-muted") &&
+    volLabel.getAttribute("aria-pressed") === "true" && audio.volume === volBefore,
+    "muted=" + audio.muted + " volume=" + audio.volume);
+  click(w.win, volLabel);
+  check("g5. bam icon loa lan 2: bat lai tieng (muted=false, het is-muted)",
+    audio.muted === false && !volLabel.classList.contains("is-muted") &&
+    volLabel.getAttribute("aria-pressed") === "false",
+    "muted=" + audio.muted);
+  /* g6: icon loa dung duoc bang ban phim (role=button, focus duoc). */
+  check("g6. icon loa co role=button + tabindex=0 (focus/bam phim duoc)",
+    volLabel.getAttribute("role") === "button" &&
+    volLabel.getAttribute("tabindex") === "0");
+  volLabel.dispatchEvent(new w.win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  check("g7. phim Enter tren icon loa: tat tieng",
+    audio.muted === true, "muted=" + audio.muted);
+  volLabel.dispatchEvent(new w.win.KeyboardEvent("keydown", { key: " ", bubbles: true }));
+  check("g8. phim Space tren icon loa: bat lai tieng",
+    audio.muted === false, "muted=" + audio.muted);
+}
+
 (async function main() {
   try {
     await scenarioB();
@@ -291,6 +340,7 @@ async function scenarioF() {
     await scenarioD();
     await scenarioE();
     await scenarioF();
+    await scenarioG();
   } catch (e) {
     fail++;
     failures.push("exception: " + (e && e.stack ? e.stack.split("\n").slice(0, 3).join(" | ") : e));

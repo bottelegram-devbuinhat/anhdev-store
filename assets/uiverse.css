@@ -1162,6 +1162,12 @@ html[data-theme="dark"]{
    trong data (xem Q1 trong plan Phase 2). */
 .badge-detail{background:var(--gold-soft); color:var(--gold);}
 .badge-product{background:#6D28D9; color:#EDE9FE;}
+/* Gian hang (seller): badge ten shop tren the acc cua seller — xanh cyan
+   #155E75 / #A5F3FC = 7.1:1 (AA) o ca hai theme, khac cac badge segment. */
+.badge-shop{background:#155E75; color:#A5F3FC;}
+/* Tieu de + nut Quay lai cua chi tiet 1 shop trong muc Gian hang. */
+.shop-detail-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}
+.shop-detail-head h3{margin:0}
 .card[data-cat="white"]{box-shadow:var(--shadow), inset 0 2px 0 var(--ok);}
 .card[data-cat="detail"]{box-shadow:var(--shadow), inset 0 2px 0 var(--gold);}
 .card[data-cat="random-tele"],

@@ -670,8 +670,13 @@
     var whiteNote = whiteLocked
       ? '<div class="white-lock-note" style="margin-top:8px;font-size:12px;line-height:1.5;color:var(--muted)">' + esc(L("whiteOnlyAdmin")) + '</div>'
       : "";
+    /* Acc cua gian hang (seller): them badge ten shop de khach biet acc
+       nay do shop nao ban — mua van qua flow mua thuong nhu acc chinh. */
+    var shopBadge = p.shop_name
+      ? '<span class="badge badge-shop">Gian hàng: ' + esc(p.shop_name) + '</span>'
+      : "";
     return '<article class="card" data-cat="' + esc(p.cat) + '">' + head +
-      '<div class="card-body">' + segmentBadge(p) + '<div class="name">' + esc(p.name) + '</div><div class="desc">' + esc(p.desc) + '</div>' +
+      '<div class="card-body">' + segmentBadge(p) + shopBadge + '<div class="name">' + esc(p.name) + '</div><div class="desc">' + esc(p.desc) + '</div>' +
       '<div class="card-meta">' + stockHtml(p) + priceHtml(p) + '</div>' + btn + whiteNote + '</div></article>';
   }
   var CATS_EN = {
@@ -1471,6 +1476,112 @@
       })
       .catch(function(){ return 0; });
   }
+  /* ================= GIAN HÀNG (SELLER) =================
+     Muc "Gian hang" tren store: list shop active tu GET /api/seller/shops
+     (public); bam vao shop -> xem acc cua shop do (GET
+     /api/seller/shops/<slug>/accounts, chi code/rank/price/kind, khong
+     tk/mk). Acc shop map qua apiProduct nhu acc thuong + gan shop_name de
+     cardHtml hien badge ten shop; mua qua flow mua thuong (/api/shop/buy)
+     nho SELLER_PRODUCTS (handler [data-buy] tim ca hai kho).
+     Loi API nao cung fallback im lang: muc Gian hang hien "Chua co gian
+     hang nao", kho chinh khong bi anh huong. */
+  var SELLER_SHOPS = [];    // [{name, slug, username, count}]
+  var SELLER_PRODUCTS = []; // acc cua shop dang mo (dang product api-...)
+  var sellerCurrent = null; // slug shop dang mo (null = dang xem list shop)
+  function normShops(d){
+    var a = (d && (d.shops || d.data || d.items)) || [];
+    if (!Array.isArray(a)) return [];
+    return a.map(function(s){
+      if (!s || typeof s !== "object") return null;
+      /* Backend GET /api/seller/shops trả field `listing_count` (số acc
+         đang bán) — đọc nó TRƯỚC; các field cũ chỉ là fallback. */
+      var c = (typeof s.listing_count === "number") ? s.listing_count
+        : (typeof s.accounts_count === "number") ? s.accounts_count
+        : (typeof s.count === "number") ? s.count
+        : (typeof s.total === "number") ? s.total : 0;
+      return { name: s.shop_name || s.name || "", slug: s.shop_slug || s.slug || "",
+        username: s.username || "", count: c };
+    }).filter(function(s){ return s && s.slug && s.name; });
+  }
+  function shopAccountProduct(a, shop){
+    var p = apiProduct(a);
+    p.shop_name = shop.name;
+    p.shop_slug = shop.slug;
+    return p;
+  }
+  function renderShopList(){
+    var box = $("#shopList");
+    if (!box) return;
+    var det = $("#shopDetail");
+    if (det) det.hidden = true;
+    sellerCurrent = null;
+    var c = $("#shopCount");
+    if (c) c.textContent = SELLER_SHOPS.length ? SELLER_SHOPS.length + " gian hàng" : "";
+    if (!SELLER_SHOPS.length){
+      box.innerHTML = '<div class="empty-box"><b>Chưa có gian hàng nào</b>Chưa có shop nào được duyệt — quay lại sau nhé.</div>';
+      return;
+    }
+    box.innerHTML = '<div class="grid">' + SELLER_SHOPS.map(function(s){
+      return '<article class="card"><div class="card-body"><span class="badge badge-shop">Gian hàng</span><div class="name">' + esc(s.name) + '</div><div class="desc">Chủ shop: ' + esc(s.username || "—") + ' · Đang bán ' + s.count + ' acc</div><button class="buy-btn uiv-shine-btn" data-shop="' + esc(s.slug) + '">Xem acc của shop</button></div></article>';
+    }).join("") + '</div>';
+  }
+  /* Ve lai luoi acc cua shop dang mo tu SELLER_PRODUCTS (da co san trong
+     RAM) — dung sau khi mua xong de acc vua mua bien khoi luoi shop. */
+  function renderShopAccounts(){
+    var grid = $("#shopDetailGrid");
+    if (!grid || !sellerCurrent) return;
+    var shop = SELLER_SHOPS.filter(function(s){ return s.slug === sellerCurrent; })[0];
+    var count = $("#shopDetailCount");
+    if (count) count.textContent = SELLER_PRODUCTS.length + " acc";
+    if (!SELLER_PRODUCTS.length){
+      grid.innerHTML = '<div class="empty-box"><b>Shop này chưa có acc nào đang bán</b></div>';
+      return;
+    }
+    if (shop){
+      var title = $("#shopDetailTitle");
+      if (title) title.textContent = shop.name;
+    }
+    grid.innerHTML = '<div class="grid">' + SELLER_PRODUCTS.map(cardHtml).join("") + '</div>';
+  }
+  function loadShops(){
+    var box = $("#shopList");
+    if (!box) return;
+    if (!backendReady()){ SELLER_SHOPS = []; renderShopList(); return; }
+    backendFetch("/api/seller/shops")
+      .then(function(d){ SELLER_SHOPS = normShops(d); renderShopList(); })
+      .catch(function(){ SELLER_SHOPS = []; renderShopList(); });
+  }
+  function openShop(slug){
+    var shop = SELLER_SHOPS.filter(function(s){ return s.slug === slug; })[0];
+    if (!shop) return;
+    sellerCurrent = slug;
+    var det = $("#shopDetail");
+    if (det) det.hidden = false;
+    var title = $("#shopDetailTitle");
+    if (title) title.textContent = shop.name;
+    var grid = $("#shopDetailGrid");
+    if (grid) grid.innerHTML = '<div class="empty-box"><b>Đang tải acc của shop…</b></div>';
+    backendFetch("/api/seller/shops/" + encodeURIComponent(slug) + "/accounts")
+      .then(function(d){
+        var list = (d && (d.accounts || d.items || d.results)) || [];
+        if (!Array.isArray(list)) list = [];
+        SELLER_PRODUCTS = list
+          .filter(function(a){ return a && a.code && !isSoldCode(a.code); })
+          .map(function(a){ return shopAccountProduct(a, shop); });
+        renderShopAccounts();
+        var t = document.getElementById("shops");
+        if (t && typeof t.scrollIntoView === "function") t.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "start" });
+      })
+      .catch(function(){
+        SELLER_PRODUCTS = [];
+        if (grid) grid.innerHTML = '<div class="empty-box"><b>Không tải được acc của shop này</b>Thử lại sau nhé.</div>';
+      });
+  }
+  document.addEventListener("click", function(e){
+    var sb = e.target.closest("[data-shop]");
+    if (sb){ openShop(sb.getAttribute("data-shop")); return; }
+    if (e.target.closest("#shopBack")){ renderShopList(); }
+  });
   function markSoldCode(code){
     /* Sau khi mua thanh cong (hoac 409: nguoi khac vua mua truoc): an acc
        nay khoi luoi ngay lap tuc, khong doi lan sync kho sau. */
@@ -1992,7 +2103,11 @@
   document.addEventListener("click", function(e){
     var btn = e.target.closest("[data-buy]");
     if (!btn) return;
-    var p = PRODUCTS.filter(function(x){ return x.id === btn.getAttribute("data-buy"); })[0];
+    /* Tim acc trong kho chinh truoc, roi trong acc gian hang (seller) —
+       ca hai deu mua qua openBuyModal/completeWebBuy nhu nhau. */
+    var buyId = btn.getAttribute("data-buy");
+    var p = PRODUCTS.filter(function(x){ return x.id === buyId; })[0]
+      || SELLER_PRODUCTS.filter(function(x){ return x.id === buyId; })[0];
     if (!p || p.stock <= 0) return;
     if (!requireLogin()) return;
     buyTarget = p;
@@ -2083,6 +2198,10 @@
         var order = d.order || {}, acc = d.account || {};
         state.balance = order.balance;
         markSoldCode(p.code); // acc da ban — an khoi luoi ngay, khong cho mua lai
+        /* Acc gian hang vua mua: go khoi danh sach shop + ve lai luoi shop
+           dang mo (neu co) de acc do khong hien nut Mua nua. */
+        SELLER_PRODUCTS = SELLER_PRODUCTS.filter(function(x){ return x.code !== p.code; });
+        if (sellerCurrent) renderShopAccounts();
         state.orders.unshift({
           code: order.code, demo: false, productName: p.name,
           price: order.price, time: nowStr(),
@@ -2321,7 +2440,7 @@
             (state.coins > 0 ? ' · ' + Number(state.coins).toLocaleString("vi-VN") + ' xu' : '') + '</span>'
           : ' <span style="font-size:11px;color:var(--danger)">' + L("accUnsync") + '</span>') + '</b></div>' +
       '<div class="sum-row"><span>' + L("accOrders") + '</span><b>' + state.orders.length + L("ordUnit") + '</b></div>' +
-      '<div class="modal-actions"><button class="btn btn-ghost" id="accTopup">' + L("accTopup") + '</button><button class="btn btn-wine" id="accLogout">' + L("logout") + '</button></div>' +
+      '<div class="modal-actions"><button class="btn btn-ghost" id="accTopup">' + L("accTopup") + '</button><a class="btn btn-ghost" id="accSeller" href="seller.html">' + (state.user.role === "seller" ? "Quản lý gian hàng" : "Đăng ký bán hàng") + '</a><button class="btn btn-wine" id="accLogout">' + L("logout") + '</button></div>' +
       '<p style="font-size:12.5px;color:var(--muted);margin-top:14px">' + ((state.user.web && !state.user.telegram_id) ? L("accNoteWeb") : L("accNote")) + '</p>';
     $("#accTopup").addEventListener("click", function(){ showView("topup"); });
     $("#accLogout").addEventListener("click", function(){ setUser(null); state.balance = 0; refreshUserUI(); toast("Đã đăng xuất.", "info"); showView("home"); });
@@ -3155,6 +3274,7 @@
   refreshCardBackendNote();
   syncStock();
   fetchSoldCodes(); // an acc da ban tren web khoi luoi (loi thi giu nguyen luoi)
+  loadShops(); // muc Gian hang: list shop active (loi thi hien "Chua co gian hang nao")
   /* Số dư thật: làm mới mỗi 60 giây khi tab đang hiển thị, và ngay khi
      người dùng quay lại tab (mở lại shop). */
   setInterval(function(){

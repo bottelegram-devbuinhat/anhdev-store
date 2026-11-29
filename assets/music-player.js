@@ -11,8 +11,12 @@
      bai ngau nhien khac (khong lap lai bai vua phat ngay).
    - Mac dinh mo trang: chi hien NUT TRON (FAB), khong mo thanh bar.
      Nhac van TU PHAT nen ngay khi tai trang; bam nut tron moi mo bar
-     de bam Play/Pause/Next/Prev, chinh am luong. Nut thu gon tren bar
+     de bam Play/Pause/Next/Prev, tat/bat tieng. Nut thu gon tren bar
      dua ve nut tron.
+   - Am luong: thanh truot AN hoan toan (xem music-player.css) de nhuong
+     cho cho ten bai; chi con icon loa, bam icon (hoac Enter/Space khi
+     focus) de tat/bat tieng (audio.muted, giu nguyen volume). Keo truot
+     cu van chay qua code (neu hien lai) nhung khong con UI.
    - Trinh duyet chan autoplay co tieng truoc khi nguoi dung tuong tac:
      thu phat khi tai trang; neu bi chan (NotAllowedError) thi nut tron
      hien vong nhan nhap nhay; nguoi dung bam 1 lan (vao nut tron hoac
@@ -46,9 +50,11 @@
   var STR = {
     vi: { play:"Phát nhạc", pause:"Tạm dừng", prev:"Bài trước", next:"Bài tiếp",
           tapToPlay:"Bấm để phát nhạc", noMusic:"Chưa có nhạc", volume:"Âm lượng",
+          mute:"Tắt tiếng", unmute:"Bật lại tiếng",
           open:"Mở trình phát nhạc", collapse:"Thu gọn trình phát", loading:"Đang tải nhạc..." },
     en: { play:"Play", pause:"Pause", prev:"Previous", next:"Next",
           tapToPlay:"Tap to play", noMusic:"No music yet", volume:"Volume",
+          mute:"Mute", unmute:"Unmute",
           open:"Open music player", collapse:"Collapse player", loading:"Loading music..." }
   };
   function lang(){ return document.documentElement.getAttribute("lang") === "en" ? "en" : "vi"; }
@@ -79,6 +85,7 @@
     else if (current >= 0 && songs[current]) titleEl.textContent = songs[current].title;
     else titleEl.textContent = t("loading");
     titleEl.classList.toggle("mp-title-tap", blocked);
+    updateMuteUI(); /* doi ngon ngu: aria-label Tat/Bat tieng doi theo */
   }
   function setPlayingUI(){
     root.classList.toggle("is-playing", playing);
@@ -221,6 +228,33 @@
       audio.volume = Number(volInput.value) / 100;
     });
   }
+  /* Mute toggle qua icon loa: thanh truot da an (CSS) nen <label> .mp-vol
+     dong vai tro nut tat/bat tieng. Bam label: trinh duyet tu kich them
+     1 click "echo" len input range ben trong (label activation) — bo qua
+     click do (e.target === volInput) de khoi toggle 2 lan ve trang thai cu. */
+  var volLabel = volInput ? (volInput.closest ? volInput.closest(".mp-vol") : volInput.parentElement) : null;
+  function updateMuteUI(){
+    if (!volLabel) return;
+    volLabel.classList.toggle("is-muted", audio.muted);
+    volLabel.setAttribute("aria-pressed", audio.muted ? "true" : "false");
+    volLabel.setAttribute("aria-label", audio.muted ? t("unmute") : t("mute"));
+  }
+  function toggleMute(){
+    audio.muted = !audio.muted;
+    updateMuteUI();
+  }
+  if (volLabel) {
+    volLabel.setAttribute("role", "button");
+    volLabel.setAttribute("tabindex", "0");
+    volLabel.addEventListener("click", function(e){
+      if (e.target === volInput) return; /* echo cua label activation */
+      toggleMute();
+    });
+    volLabel.addEventListener("keydown", function(e){
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleMute(); }
+    });
+    updateMuteUI();
+  }
   audio.addEventListener("ended", function(){ nextSong(); });
   audio.addEventListener("play", function(){ playing = true; blocked = false; setPlayingUI(); });
   audio.addEventListener("pause", function(){
@@ -257,6 +291,8 @@
     play: togglePlay,
     next: nextSong,
     prev: prevSong,
+    toggleMute: toggleMute,
+    get muted(){ return audio.muted; },
     reload: loadList
   };
 })();

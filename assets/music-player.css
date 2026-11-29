@@ -9,7 +9,7 @@
    ============================================================================ */
 .mp{
   position:fixed; left:16px; bottom:88px; z-index:46;
-  width:min(360px, calc(100vw - 32px));
+  width:min(420px, calc(100vw - 32px));
   display:flex; align-items:center; gap:8px; padding:8px 10px;
   background:var(--bg-glass, var(--surface));
   backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
@@ -67,12 +67,24 @@
   white-space:nowrap; font-size:13.5px; font-weight:700; color:var(--ink);
 }
 .mp-title-tap{color:var(--wine);}
-.mp-vol{flex:0 0 auto; display:flex; align-items:center; gap:6px; color:var(--muted);}
+/* Thanh truot am luong AN hoan toan (moi co man hinh): truoc day no chiem
+   ~70px trong thanh 360px nen ten bai chi con ~40px ("Ho..."). Chi de
+   lai icon loa — bam icon de tat/bat tieng (mute toggle, xem
+   music-player.js). Cho trong nhuong cho .mp-title. */
+.mp-vol{flex:0 0 auto; display:flex; align-items:center; gap:6px; color:var(--muted); cursor:pointer; position:relative;}
+.mp-vol:hover{color:var(--ink);}
 .mp-vol svg{
   width:18px; height:18px; stroke:currentColor; fill:none;
   stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
 }
-.mp-vol input[type="range"]{width:64px; accent-color:var(--wine); cursor:pointer;}
+.mp-vol input[type="range"]{display:none;}
+/* Dang tat tieng: icon loa mo + gach cheo (chi CSS, khong doi markup). */
+.mp-vol.is-muted{opacity:.45;}
+.mp-vol.is-muted::after{
+  content:""; position:absolute; left:1px; right:1px; top:50%;
+  height:2px; border-radius:2px; background:currentColor;
+  transform:rotate(-45deg);
+}
 /* Nut tron mo lai player khi da thu gon */
 .mp-fab{
   position:fixed; left:16px; bottom:88px; z-index:46;
@@ -104,9 +116,6 @@
 @media (max-width:899px){
   .mp{left:12px; right:12px; width:auto; bottom:calc(78px + env(safe-area-inset-bottom));}
   .mp-fab{left:12px; bottom:calc(78px + env(safe-area-inset-bottom));}
-}
-@media (max-width:420px){
-  .mp-vol input[type="range"]{display:none;}
 }
 @media (prefers-reduced-motion:reduce){
   .mp.is-playing .mp-eq span{animation:none; transform:scaleY(.7);}
