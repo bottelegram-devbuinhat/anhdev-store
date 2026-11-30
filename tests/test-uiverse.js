@@ -230,8 +230,8 @@ function pageCodes(w){
   d.querySelector("#topLoginBtn").click();
   const authModal = d.querySelector("#authModal");
   const authSubmit = d.querySelector("#authSubmit");
-  check("b10. modal dang nhap mo + co class uiv-glitch-auth, du 2 tab + nut mat",
-    authModal.classList.contains("open") &&
+  check("b10. bam Dang Nhap -> KHONG mo modal nua (chuyen sang login.html); modal glitch van co class uiv-glitch-auth, du 2 tab + nut mat",
+    !authModal.classList.contains("open") &&
     authModal.querySelector(".modal").classList.contains("uiv-glitch-auth") &&
     !!d.querySelector("#tabLogin") && !!d.querySelector("#tabRegister") &&
     d.querySelectorAll("#authModal .pw-eye").length === 2);

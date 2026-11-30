@@ -2084,18 +2084,26 @@
     closeModal($("#authModal"));
     toast("Đăng nhập Telegram thành công, chào " + name + "!");
   };
+  /* 2026-11-30: TAT CA dang nhap di qua trang login.html (dung 1 cho
+     dang nhap: TK/MK + Telegram) thay vi mo modal #authModal ngay tren
+     index.html. Modal #authModal + form cua no van nam trong file (code
+     chet, khong con cho nao mo) de khoi vo test + de don sau; Mini App
+     tu dang nhap (initData) khong doi — no tu dong, khong qua login.html.
+     Sau khi dang nhap xong login.html tu chuyen ve index.html. */
+  function goLoginPage(){
+    location.href = "login.html";
+  }
   $("#topLoginBtn").addEventListener("click", function(){
     if (state.user){
       setUser(null); state.balance = 0; refreshUserUI();
       toast("Đã đăng xuất. Hẹn gặp lại!", "info");
     } else {
-      setAuthMode("login"); openModal("#authModal");
+      goLoginPage();
     }
   });
   function requireLogin(){
     if (state.user) return true;
-    setAuthMode("login"); openModal("#authModal");
-    toast("Đăng nhập trước để mua acc nhé.", "info");
+    goLoginPage();
     return false;
   }
 
@@ -2351,7 +2359,7 @@
     var box = $("#ordersList");
     if (!state.user){
       box.innerHTML = '<div class="empty-box"><b>' + L("guest") + '</b>' + L("ordLoginS") + '<br /><br /><button class="btn btn-wine" id="ordersLogin">' + L("ordLoginB") + '</button></div>';
-      var b = $("#ordersLogin"); if (b) b.addEventListener("click", function(){ setAuthMode("login"); openModal("#authModal"); });
+      var b = $("#ordersLogin"); if (b) b.addEventListener("click", function(){ goLoginPage(); });
       return;
     }
     if (!state.orders.length){
@@ -2469,7 +2477,7 @@
     var box = $("#accountBody");
     if (!state.user){
       box.innerHTML = '<div class="empty-box"><b>' + L("guest") + '</b>' + L("accLoginS") + '<br /><br /><button class="btn btn-wine" id="accLogin">' + L("accLoginB") + '</button></div>';
-      var b = $("#accLogin"); if (b) b.addEventListener("click", function(){ setAuthMode("login"); openModal("#authModal"); });
+      var b = $("#accLogin"); if (b) b.addEventListener("click", function(){ goLoginPage(); });
       return;
     }
     box.innerHTML =

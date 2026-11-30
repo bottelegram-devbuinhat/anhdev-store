@@ -23,7 +23,7 @@
      e. server báo 409 sold_out: toast + modal giữ mở, acc đánh dấu hết hàng.
      f. lỗi mạng / 500 decrypt_failed: fallback về modal bot cũ
         ("Mua trong bot @devbn_bot") + toast "không dùng được".
-     g. chưa đăng nhập: bấm Mua ngay -> mở modal đăng nhập, không gọi buy.
+     g. chưa đăng nhập: bấm Mua ngay -> chuyển sang trang login.html (modal đăng nhập KHÔNG mở nữa), không gọi buy.
      h. backend chưa cấu hình (API_BASE_URL rỗng) + user Telegram: bấm mua
         -> modal bot cũ (không gọi web buy).
    ============================================================================ */
@@ -333,8 +333,8 @@ function buyActionsHtml(w){
   const btn7 = firstRealBuyBtn(p7.w);
   btn7.click();
   await sleep(400);
-  check("g1. chua login -> mo modal dang nhap, khong goi buy",
-    p7.w.document.querySelector("#authModal") !== null
+  check("g1. chua login -> chuyen sang trang login.html (modal dang nhap KHONG mo), khong goi buy",
+    !p7.w.document.querySelector("#authModal").classList.contains("open")
     && buyCalls.length === 0);
   check("g2. modal mua khong mo (khong co nut Xac nhan)",
     buyActionsHtml(p7.w).indexOf("data-buy-confirm") === -1);
