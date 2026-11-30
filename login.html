@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#09090B">
 <meta name="description" content="Đăng nhập hoặc tạo tài khoản ANHDEV STORE — hệ thống mua bán tài khoản game.">
 <title>Đăng nhập · ANHDEV STORE</title>
+<!-- Frame-buster chong clickjacking: chay dau tien, file rieng de khong vi pham CSP. -->
+<script src="assets/frame-buster.js"></script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -692,7 +694,7 @@ a:hover {
 
     <div class="form-options" id="loginOptions">
       <label class="remember">
-        <input type="checkbox" id="remember" checked>
+        <input type="checkbox" id="remember">
         Ghi nhớ đăng nhập
       </label>
       <a href="#" id="forgotLink">Quên mật khẩu?</a>
@@ -786,6 +788,7 @@ a:hover {
     var e = { "Content-Type": "application/json" };
     var k = null;
     try { k = localStorage.getItem(T); } catch (i) { k = null; }
+    if (!k) { try { k = sessionStorage.getItem(T); } catch (i) { k = null; } }
     if (k) e.Authorization = "Bearer " + k;
     var n = { method: q.method || "GET", headers: e, credentials: "include", signal: x.signal };
     if (q.body != null) n.body = JSON.stringify(q.body);
@@ -809,11 +812,12 @@ a:hover {
 
   function S(t) {
     try {
-      localStorage.setItem(T, t);
       if (r.checked) {
+        localStorage.setItem(T, t);
         localStorage.setItem(R, "1");
         sessionStorage.removeItem(T);
       } else {
+        localStorage.removeItem(T);
         localStorage.setItem(R, "0");
         sessionStorage.setItem(T, t);
       }
@@ -960,6 +964,7 @@ a:hover {
     try { sessionStorage.setItem("anhdev_web_alive", "1"); } catch (i) {}
     var t = null;
     try { t = localStorage.getItem(T); } catch (i) { t = null; }
+    if (!t) { try { t = sessionStorage.getItem(T); } catch (i) { t = null; } }
     if (m) {
       var q = null;
       try { q = localStorage.getItem(R); } catch (i) { q = null; }
@@ -979,7 +984,7 @@ a:hover {
    F: ham goi API JSON (fetch + timeout 60s) | G: ham xu ly sau khi auth xong
    H: ham chuyen ve index.html | K: ham xoa token web | M: mode ("login"/"register")
    N: ham hien notice | R: key localStorage "anhdev_web_remember"
-   S: ham luu phien (token + co ghi nho) | T: key localStorage "anhdev_web_token"
+   S: ham luu phien (token + co ghi nho) | T: key token web (localStorage neu ghi nho / sessionStorage neu khong)
    U: key localStorage "anhdev_user" (phien Telegram) | V: ham kiem tra form
    Y: ham hien loi chao + chuyen trang | c: o xac nhan mat khau
    f: form | g: nhom o xac nhan | l: nhan nut gui | o: o notice

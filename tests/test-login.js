@@ -20,15 +20,16 @@
      B. Chay that trong jsdom (fetch gia lap backend):
         - Tab Dang nhap/Dang ky chuyen dung; hien/an mat khau.
         - Login admin2 mat khau gia 1 ky tu "x" thanh cong: dung endpoint + payload,
-          token luu localStorage anhdev_web_token, chuyen ve index.html.
+          token luu localStorage anhdev_web_token (khi tick ghi nho), chuyen ve index.html.
         - Login sai TK/MK -> notice loi tieng Viet, nut mo khoa lai.
         - Register moi: dung endpoint + payload (co password_confirm);
           trung ten / mat khau < 6 / xac nhan lech -> loi, khong goi fetch.
         - Double-submit: bam 2 lan chi goi 1 request (QT-36).
         - Loi mang -> notice tieng Viet ro rang.
         - /me loi van giu phien + chuyen trang (fallback nhu app.js).
-        - Ghi nho: check -> remember "1"; bo check -> remember "0" +
-          token trong sessionStorage.
+        - Ghi nho: MAC DINH KHONG check -> remember "0" + token CHI trong
+          sessionStorage (khong localStorage); tick ghi nho -> remember "1" +
+          token trong localStorage.
         - Telegram: widget script dung bot devbn_bot + link fallback;
           onTelegramAuth luu anhdev_user dung dinh dang store + chuyen trang.
    ============================================================================ */
@@ -214,6 +215,7 @@ async function main(){
     const f = makeFetch();
     const t = makeDom(f);
     const d = t.d, w = t.w;
+    d.querySelector("#remember").checked = true; /* duong ghi nho: token vao localStorage */
     d.querySelector("#username").value = "admin2";
     d.querySelector("#password").value = "x";
     submitForm(w, d);
@@ -276,8 +278,10 @@ async function main(){
       regCalls[0].body.password === "abcdef" &&
       regCalls[0].body.password_confirm === "abcdef",
       JSON.stringify(regCalls[0] && regCalls[0].body));
-    check("b5c. register xong luu token + chuyen trang",
-      w.localStorage.getItem("anhdev_web_token") === "jwt-nguoimoi" && t.redirected() === 1,
+    check("b5c. register xong luu token (phien, mac dinh khong ghi nho) + chuyen trang",
+      w.sessionStorage.getItem("anhdev_web_token") === "jwt-nguoimoi" &&
+      !w.localStorage.getItem("anhdev_web_token") && t.redirected() === 1,
+      "ss=" + String(w.sessionStorage.getItem("anhdev_web_token")) + " ls=" +
       String(w.localStorage.getItem("anhdev_web_token")) + " redirected=" + t.redirected());
   }
 
@@ -370,9 +374,9 @@ async function main(){
     d.querySelector("#password").value = "test123456";
     submitForm(w, d);
     await sleep(1000);
-    check("b11. /me 500: van luu token + chuyen trang",
-      w.localStorage.getItem("anhdev_web_token") === "jwt-nhatdeptrai" && t.redirected() === 1,
-      String(w.localStorage.getItem("anhdev_web_token")) + " redirected=" + t.redirected());
+    check("b11. /me 500: van luu token (sessionStorage, mac dinh khong ghi nho) + chuyen trang",
+      w.sessionStorage.getItem("anhdev_web_token") === "jwt-nhatdeptrai" && t.redirected() === 1,
+      String(w.sessionStorage.getItem("anhdev_web_token")) + " redirected=" + t.redirected());
   }
 
   /* b12: hien/an mat khau */
@@ -399,8 +403,23 @@ async function main(){
     d.querySelector("#password").value = "test123456";
     submitForm(w, d);
     await sleep(1000);
-    check("b13a. ghi nho (mac dinh check): remember='1', khong sessionStorage",
+    check("b13a. ghi nho (mac dinh KHONG check): remember='0', token chi trong sessionStorage",
+      w.localStorage.getItem("anhdev_web_remember") === "0" &&
+      w.sessionStorage.getItem("anhdev_web_token") === "jwt-nhatdeptrai" &&
+      !w.localStorage.getItem("anhdev_web_token"));
+  }
+  {
+    const f = makeFetch();
+    const t = makeDom(f);
+    const d = t.d, w = t.w;
+    d.querySelector("#remember").checked = true;
+    d.querySelector("#username").value = "nhatdeptrai";
+    d.querySelector("#password").value = "test123456";
+    submitForm(w, d);
+    await sleep(1000);
+    check("b13c. tick ghi nho: remember='1' + token trong localStorage, khong sessionStorage",
       w.localStorage.getItem("anhdev_web_remember") === "1" &&
+      w.localStorage.getItem("anhdev_web_token") === "jwt-nhatdeptrai" &&
       !w.sessionStorage.getItem("anhdev_web_token"));
   }
   {
@@ -412,9 +431,10 @@ async function main(){
     d.querySelector("#password").value = "test123456";
     submitForm(w, d);
     await sleep(1000);
-    check("b13b. bo ghi nho: remember='0' + token trong sessionStorage",
+    check("b13b. bo ghi nho: remember='0' + token trong sessionStorage, khong localStorage",
       w.localStorage.getItem("anhdev_web_remember") === "0" &&
-      w.sessionStorage.getItem("anhdev_web_token") === "jwt-nhatdeptrai",
+      w.sessionStorage.getItem("anhdev_web_token") === "jwt-nhatdeptrai" &&
+      !w.localStorage.getItem("anhdev_web_token"),
       "remember=" + w.localStorage.getItem("anhdev_web_remember") +
       " ss=" + w.sessionStorage.getItem("anhdev_web_token"));
   }

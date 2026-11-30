@@ -997,13 +997,20 @@ html[data-theme="dark"]{
    3 khoi (brand / vi / dang nhap) lech chieu cao nhau, header nang 62px.
    Sua: thong nhat TAT CA control header ve 36px; nut "+" thu ve 22px
    (chip nho, khong chen pill). Chi doi trong .topbar, khong dong den
-   .btn/.icon-btn o noi khac. */
+   .btn/.icon-btn o noi khac.
+   2026-11-30: nut "+" van hien thanh bau duc DUNG 22x36 thay vi tron
+   22x22 — do reset o index.html:138
+   (button,...{min-height:2.25rem = 36px}) thang height:22px, vi
+   min-height luon thang height. Them min-height:22px de tra chip ve
+   tron that. Pill cung dang cao 48px (min-height:36 content-box +
+   padding 10 + border 2) trong khi cac control khac 36px — them
+   box-sizing:border-box de pill dung 36px tong, thang hang header. */
 .topbar{padding-top:8px;padding-bottom:8px;}
 .topbar .icon-btn{width:36px;height:36px;}
 .topbar .icon-btn svg{width:18px;height:18px;}
-.wallet-pill{min-height:36px;padding:5px 10px;font-size:13px;}
+.wallet-pill{min-height:36px;padding:5px 10px;font-size:13px;box-sizing:border-box;}
 .wallet-pill svg{width:15px;height:15px;}
-.wallet-topup{width:22px;height:22px;font-size:13px;}
+.wallet-topup{width:22px;height:22px;min-height:22px;font-size:13px;}
 .topbar .btn{min-height:36px;padding:6px 14px;font-size:13px;}
 .topbar .theme-toggle button{width:36px;height:36px;}
 .topbar .theme-toggle svg{width:16px;height:16px;}

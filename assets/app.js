@@ -11,9 +11,6 @@
   var ADMIN_SUPPORT_URL = "https://t.me/devbn_bot";
 
   /* ===== BACKEND VPS — TÀI KHOẢN WEB + NẠP THẺ CÀO (Flask) =====
-     API_BASE_URL là CHỖ DUY NHẤT giữ địa chỉ backend Flask (VPS) — chỉ
-     cần dán 1 link https://... vào đây là cả web dùng được (đăng nhập
-     TK/MK, nạp thẻ cào, điểm danh). Vd "https://api.anhdev.store".
      Để trống "" = chưa cấu hình: form nạp thẻ qua máy chủ + đăng nhập TK/MK
      sẽ báo "chưa cấu hình backend", còn đăng nhập Telegram + các luồng demo
      vẫn chạy bình thường.
