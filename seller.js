@@ -16,6 +16,18 @@ function ce(t, c, x){
 }
 function clr(n){ while (n.firstChild) n.removeChild(n.firstChild); }
 function fmt(n){ return Number(n).toLocaleString("vi-VN"); }
+function fmtTime(ts){
+  /* Backend lưu giờ UTC dạng "YYYY-MM-DD HH:MM:SS" — đổi sang giờ Việt Nam
+     (Asia/Ho_Chi_Minh, UTC+7; VN không có giờ mùa hè nên cộng thẳng 7 giờ),
+     giữ nguyên dạng đầy đủ để bảng không đổi cột. */
+  if (!ts) return "";
+  var m = String(ts).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return String(ts);
+  var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) + 7 * 3600 * 1000);
+  if (isNaN(d.getTime())) return String(ts);
+  function p(n){ return (n < 10 ? "0" : "") + n; }
+  return d.getUTCFullYear() + "-" + p(d.getUTCMonth() + 1) + "-" + p(d.getUTCDate()) + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + ":" + p(d.getUTCSeconds());
+}
 function err(w, m){ el(w).textContent = m || ""; }
 
 function ic(a){
@@ -362,7 +374,7 @@ function renderSales(a){
       { t: v.order_code || v.code || "", c: "code" },
       { t: fmt(v.price), c: "num" },
       { t: fmt(v.fee), c: "num" },
-      { t: v.sold_at || "", c: "mono" }
+      { t: fmtTime(v.sold_at), c: "mono" }
     ];
   });
   o.appendChild(tbl(

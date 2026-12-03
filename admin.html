@@ -181,6 +181,20 @@
     </section>
 
     <section class="card section-gap">
+      <h3>Lịch sử đăng nhập</h3>
+      <p class="sub">Mọi lần đăng nhập web — cả thành công lẫn thất bại — mới nhất ở trên. Dùng để quản lý tài khoản và bảo hành khi có đăng nhập lạ (xem IP và thiết bị).</p>
+      <div class="search-row">
+        <div class="field">
+          <label for="loginHistUser">Lọc theo tài khoản</label>
+          <input class="input" id="loginHistUser" type="text" placeholder="Ví dụ: nhatdz (để trống = tất cả)" autocomplete="off">
+        </div>
+        <button class="btn btn-primary" id="loginHistFilterBtn" type="button">Lọc</button>
+        <button class="btn btn-secondary" id="loginHistRefreshBtn" type="button">Làm mới</button>
+      </div>
+      <div id="loginHistOut" class="out-block"></div>
+    </section>
+
+    <section class="card section-gap">
       <h3>Số dư &amp; tài khoản web</h3>
       <p class="sub">Đặt lại / cộng tiền và xem số dư cho tài khoản web.</p>
       <div class="search-row">

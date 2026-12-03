@@ -20,6 +20,19 @@ function ce(t, c, x){
 }
 function clr(n){ while (n.firstChild) n.removeChild(n.firstChild); }
 function fmt(n){ return Number(n).toLocaleString("vi-VN"); }
+function fmtTime(ts){
+  /* Backend lưu giờ UTC dạng "YYYY-MM-DD HH:MM:SS" — đổi sang giờ Việt Nam
+     (Asia/Ho_Chi_Minh, UTC+7; VN không có giờ mùa hè nên cộng thẳng 7 giờ),
+     giữ nguyên dạng đầy đủ để bảng không đổi cột. Sai định dạng thì trả
+     nguyên chuỗi gốc, không vỡ trang. */
+  if (!ts) return "";
+  var m = String(ts).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return String(ts);
+  var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) + 7 * 3600 * 1000);
+  if (isNaN(d.getTime())) return String(ts);
+  function p(n){ return (n < 10 ? "0" : "") + n; }
+  return d.getUTCFullYear() + "-" + p(d.getUTCMonth() + 1) + "-" + p(d.getUTCDate()) + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + ":" + p(d.getUTCSeconds());
+}
 function err(w, m){ el(w).textContent = m || ""; }
 
 function ic(a){
@@ -237,6 +250,7 @@ async function loadDash(){
     el("statStock").textContent = fmt(d.total);
   } catch (e) { el("statStock").textContent = "—"; }
   loadSold();
+  loadLoginHistory();
   loadMusic();
   loadSellerRequests();
   loadSellerFee();
@@ -257,12 +271,48 @@ async function loadSold(){
       return;
     }
     let r = d.sold.map(function(x){
-      return [{ t: x.code, c: "code" }, { t: x.sold_at, c: "mono" }];
+      return [{ t: x.code, c: "code" }, { t: x.username || "—" }, { t: fmtTime(x.sold_at), c: "mono" }];
     });
-    o.appendChild(tbl([{ t: "Mã acc" }, { t: "Thời gian bán" }], r));
+    o.appendChild(tbl([{ t: "Mã acc" }, { t: "Người mua" }, { t: "Thời gian bán" }], r));
   } catch (e) {
     clr(o);
     o.appendChild(ce("p", "err", "Không tải được danh sách đã bán: " + e.message));
+  }
+}
+
+/* ---------- Lịch sử đăng nhập ---------- */
+
+async function loadLoginHistory(){
+  skel("loginHistOut", 3);
+  let o = el("loginHistOut");
+  let u = el("loginHistUser").value.trim();
+  try {
+    let q = "/api/admin/login-history?limit=100" + (u ? "&username=" + encodeURIComponent(u) : "");
+    let d = await api(q);
+    clr(o);
+    if (!d.items || d.items.length === 0) {
+      o.appendChild(emptyBox(u ? "Không có lần đăng nhập nào của “" + u + "”." : "Chưa có lần đăng nhập nào được ghi lại.", [
+        ["path", { d: "M12 2 3 7v10l9 5 9-5V7l-9-5Z" }],
+        ["path", { d: "M12 22V12" }]
+      ]));
+      return;
+    }
+    let r = d.items.map(function(x){
+      return [
+        { t: x.username, c: "code" },
+        { t: fmtTime(x.created_at), c: "mono" },
+        { t: x.ip || "—", c: "mono" },
+        { t: x.device || "—" },
+        { t: x.success ? "Thành công" : "Thất bại" }
+      ];
+    });
+    o.appendChild(tbl(
+      [{ t: "Tài khoản" }, { t: "Thời gian" }, { t: "IP" }, { t: "Thiết bị" }, { t: "Kết quả" }],
+      r
+    ));
+  } catch (e) {
+    clr(o);
+    o.appendChild(ce("p", "err", "Không tải được lịch sử đăng nhập: " + e.message));
   }
 }
 
@@ -492,7 +542,7 @@ function renderUsers(){
       { t: v.role },
       { t: fmt(v.balance), c: "num" },
       { t: v.telegram_id || "", c: "mono" },
-      { t: v.created_at || "", c: "mono" },
+      { t: fmtTime(v.created_at), c: "mono" },
       { e: s, c: "act" }
     ];
   });
@@ -984,7 +1034,7 @@ async function loadSellerRequests(){
       return [
         { t: v.username, c: "code" },
         { t: v.shop_name || "" },
-        { t: v.created_at || "", c: "mono" },
+        { t: fmtTime(v.created_at), c: "mono" },
         { t: sellerStatusText(v.status) },
         { e: act, c: "act" }
       ];
@@ -1078,6 +1128,9 @@ el("setBalBtn").addEventListener("click", function(){ doBal("set"); });
 el("addBalBtn").addEventListener("click", function(){ doBal("add"); });
 el("checkBalBtn").addEventListener("click", doCheck);
 el("usersBtn").addEventListener("click", function(){ loadUsers(false); });
+el("loginHistFilterBtn").addEventListener("click", loadLoginHistory);
+el("loginHistRefreshBtn").addEventListener("click", function(){ el("loginHistUser").value = ""; loadLoginHistory(); });
+el("loginHistUser").addEventListener("keydown", function(e){ if (e.key === "Enter") loadLoginHistory(); });
 el("roleFilterAll").addEventListener("click", function(){ setRoleFilter("all"); });
 el("roleFilterUser").addEventListener("click", function(){ setRoleFilter("user"); });
 el("roleFilterAdmin").addEventListener("click", function(){ setRoleFilter("admin"); });
@@ -1152,4 +1205,5 @@ checkSession();
    sellerStatusText = dich status request (pending/approved/rejected) · loadSellerRequests = tai list yeu cau (GET /api/seller/requests)
    decideSellerRequest = duyet/tu choi yeu cau (POST /api/admin/seller/requests/:id/approve|reject)
    feeLabel = dinh dang phi (percent % / fixed đ) · loadSellerFee = tai phi hien tai (GET /api/seller/fee)
-   saveSellerFee = luu phi moi (POST /api/admin/settings/seller-fee, chi nhan so nguyen, percent 0-100, fixed >= 0) */
+   saveSellerFee = luu phi moi (POST /api/admin/settings/seller-fee, chi nhan so nguyen, percent 0-100, fixed >= 0)
+   loadLoginHistory = tai lich su dang nhap (GET /api/admin/login-history, loc theo username, gio VN bang fmtTime) */
