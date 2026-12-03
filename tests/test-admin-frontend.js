@@ -4,7 +4,8 @@
    Chạy:  NODE_PATH=/tmp/node_modules node tests/test-admin-frontend.js
    (từ thư mục files/store-upgrade/)
    Cần: jsdom (đã có ở /tmp/node_modules), stock.json thật ở
-   ../anhdev-store-push/stock.json (để kiểm tra hồi quy tìm kiếm 9/162).
+   ../anhdev-store-push/stock.json (số lượng tìm kiếm suy ra từ stock.json,
+   không hardcode).
 
    Fake backend trong file này CHỈ dùng dữ liệu test tự bịa (mã LQ900x, skin
    "Kiểm Thử") — không chứa dữ liệu skin thật của kho. Nó mô phỏng đúng
@@ -23,8 +24,8 @@
         gọi trực tiếp init module với backendReady=false -> không fetch, toast lỗi.
      e. JWT user gọi /api/admin/* -> 403; admin bị thu hồi quyền giữa chừng
         (stub trả 403) -> toast "Không có quyền Admin" + toggle tự tắt.
-     f. hồi quy tìm kiếm cũ: "nakroth ki" = 9, "murad" = 162, "sss" không ra
-        acc Random nào (anti-leak).
+     f. hồi quy tìm kiếm cũ: "nakroth ki" / "murad" (số lượng suy ra từ
+        stock.json), "sss" không ra acc Random nào (anti-leak).
      g. đăng ký vẫn chặn mật khẩu < 6 ký tự; đăng nhập chấp nhận mật khẩu 1 ký tự.
      h. tải lại trang với token admin đã lưu -> module tự nạp (restore session).
    ============================================================================ */
@@ -40,7 +41,6 @@ const appJs = fs.readFileSync(path.join(ROOT, "assets/app.js"), "utf8");
 const animJs = fs.readFileSync(path.join(ROOT, "assets/animations.js"), "utf8");
 const stock = JSON.parse(fs.readFileSync(
   (fs.existsSync(path.join(ROOT, "stock.json")) ? path.join(ROOT, "stock.json") : path.join(__dirname, "..", "..", "anhdev-store-push", "stock.json")), "utf8"));
-const TOTAL = (stock.accounts || []).length; // tong kho that, tu stock.json
 const API_URL = "https://api.test.local";
 
 /* ---------- nạp module admin THẬT (strip từ khóa `export` để Node chạy) --- */
@@ -86,6 +86,48 @@ function norm(s){
   return String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "")
     .replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 }
+/* ---------- đếm kết quả tìm kiếm từ stock.json thật (không hardcode) ------
+   Dùng đúng luật của app (assets/app.js): apiProduct() build desc theo kind,
+   _searchKey = normText(name + " " + desc), query mở alias như
+   expandQueryTokens(). Số lượng suy ra từ kho hiện tại nên lần refresh sau
+   không rớt test nữa. */
+const SEARCH_ALIASES_TEST = { nak:"nakroth", flo:"florentino", mu:"murad",
+  lili:"liliana", vio:"violet", tel:"tel'annas", raz:"raz", tul:"tulen",
+  lau:"lauriel", tri:"triệu vân", ngo:"ngộ không", ngokhong:"ngộ không",
+  but:"butterfly", ryo:"ryoma", yan:"yan", val:"valhein" };
+function testDesc(a){
+  if (a.kind === "random") return "Acc Random — nhận 1 acc ngẫu nhiên, không xem trước thông tin";
+  if (a.kind === "white"){
+    var wparts = ["Acc trắng thông tin"];
+    if (a.rank) wparts.push("Rank " + a.rank);
+    if (a.level) wparts.push("Lv " + a.level);
+    return wparts.join(" · ");
+  }
+  var parts = [];
+  if (a.rank) parts.push("Rank " + a.rank);
+  if (a.level) parts.push("Lv " + a.level);
+  if (a.heroes) parts.push(a.heroes + " tướng");
+  if (a.skins) parts.push(a.skins + " skin");
+  if (a.rare_skins) parts.push(a.rare_skins);
+  var desc = parts.join(" · ") || "Acc Liên Quân";
+  if (a.description) desc += " — " + String(a.description).slice(0, 120);
+  return desc;
+}
+function testSearchCount(q){
+  var toks = [];
+  norm(q).split(/\s+/).forEach(function(t){
+    if (!t) return;
+    var expanded = SEARCH_ALIASES_TEST[t] ? norm(SEARCH_ALIASES_TEST[t]) : t;
+    expanded.split(/\s+/).forEach(function(w){ if (w) toks.push(w); });
+  });
+  return (stock.accounts || []).filter(function(a){
+    var hay = norm("Acc " + a.code + " " + testDesc(a));
+    return toks.every(function(t){ return hay.indexOf(t) !== -1; });
+  }).length;
+}
+const TOTAL = (stock.accounts || []).length;
+const COUNT_NAKKI = testSearchCount("nakroth ki");
+const COUNT_MURAD = testSearchCount("murad");
 let revokeAdmin = false;   // bật để stub trả 403 cho cả token admin (kịch bản e)
 let adminSearchFailTimes = 0; // bật để stub làm rớt mạng N lần cho /api/admin/random-search (kịch bản i: retry)
 let adminCalls = [];       // {url, auth} — mọi request tới /api/admin
@@ -229,9 +271,9 @@ async function logout(w){
   check("a5. không có badge ADMIN trong DOM", !p1.w.document.querySelector(".admin-badge"));
   check("a6. không có toggle admin trong DOM", !p1.w.document.querySelector(".admin-toggle"));
   await typeSearch(p1.w, "nakroth ki");
-  check("a7. tìm 'nakroth ki' ra đúng 9 acc", prodCount(p1.w).indexOf("9 / " + TOTAL) === 0, prodCount(p1.w));
-  check("a8. 9 kết quả đều là acc sẵn thông tin (không random)",
-    cards(p1.w).length === 9 && cards(p1.w).every(function(c){ return c.getAttribute("data-cat") === "detail"; }),
+  check("a7. tìm 'nakroth ki' ra đúng " + COUNT_NAKKI + " acc", prodCount(p1.w).indexOf(COUNT_NAKKI + " / " + TOTAL) === 0, prodCount(p1.w));
+  check("a8. " + COUNT_NAKKI + " kết quả đều là acc sẵn thông tin (không random)",
+    cards(p1.w).length === COUNT_NAKKI && cards(p1.w).every(function(c){ return c.getAttribute("data-cat") === "detail"; }),
     "cards=" + cards(p1.w).length);
   // e (mức fetch): JWT user gọi thẳng /api/admin -> 403
   const r403 = await fakeFetch(API_URL + "/api/admin/random-search?q=nakroth", { headers: { Authorization: "Bearer jwt-nhatdeptrai" } });
@@ -349,13 +391,13 @@ async function logout(w){
 
   console.log("== f. hồi quy tìm kiếm cũ (kho thật) ==");
   await typeSearch(p1.w, "murad");
-  check("f1. tìm 'murad' = 162 acc", prodCount(p1.w).indexOf("162 / " + TOTAL) === 0, prodCount(p1.w));
+  check("f1. tìm 'murad' = " + COUNT_MURAD + " acc", prodCount(p1.w).indexOf(COUNT_MURAD + " / " + TOTAL) === 0, prodCount(p1.w));
   await typeSearch(p1.w, "sss");
   check("f2. tìm 'sss' không ra acc Random nào (anti-leak)",
     cards(p1.w).every(function(c){ return c.getAttribute("data-cat") !== "random-tele"; }),
     "cards=" + cards(p1.w).length);
   await typeSearch(p1.w, "nakroth ki");
-  check("f3. tìm 'nakroth ki' = 9 acc (không đổi)", prodCount(p1.w).indexOf("9 / " + TOTAL) === 0, prodCount(p1.w));
+  check("f3. tìm 'nakroth ki' = " + COUNT_NAKKI + " acc (không đổi)", prodCount(p1.w).indexOf(COUNT_NAKKI + " / " + TOTAL) === 0, prodCount(p1.w));
 
   console.log("== g. validate mật khẩu ==");
   const p3 = await makePage({});

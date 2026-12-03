@@ -2656,7 +2656,7 @@
             code: bi.request_id, amount: bi.amount || 0,
             credited: (typeof bi.credited_amount === "number") ? bi.credited_amount : null,
             method: "Thẻ cào", status: status,
-            time: bi.created_at || "", detail: detail
+            time: fmtOrderTime(bi.created_at), detail: detail
           };
           var ex = null;
           state.invoices.forEach(function(x){ if (x.code === item.code) ex = x; });
