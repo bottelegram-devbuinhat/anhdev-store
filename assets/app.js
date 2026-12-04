@@ -2288,6 +2288,7 @@
     }).catch(function(){ /* giu so du cu — tien hoan se ve sau khi dong bo lai */ });
   }
   function startBuyCheck(p, order, acc){
+    if (!window.CheckLoading){ toast("Màn kiểm tra chưa tải được, thử tải lại trang.", "error"); return; }
     /* Modal mua dang hien loader "dang xu ly" trong luc probe (nhanh). */
     $("#buySub").textContent = "Mua thành công · Mã đơn " + order.code;
     $("#buyBody").innerHTML = uivLoaderHtml("buyWebProcessing");
@@ -2352,7 +2353,7 @@
         if (sellerCurrent) renderShopAccounts();
         var orderRec = {
           code: order.code, demo: false, productName: p.name,
-          price: order.price, time: nowStr(),
+          price: order.price, time: nowStr(), balance: order.balance,
           user: acc.username, pass: acc.password, kind: p.cat
         };
         state.orders.unshift(orderRec);
@@ -2364,6 +2365,10 @@
            hien ket qua nhu cu (nut "Kiem tra ban" nam o don hang). */
         if (window.CheckLoading && CheckLoading.shouldAutoCheck(p)){
           startBuyCheck(p, orderRec, acc);
+        } else if (!window.CheckLoading){
+          /* Trang đang chạy index.html cũ (cache) nên chưa tải được module
+             kiểm tra — báo rõ để user tải lại trang thay vì im lặng. */
+          renderWebBuySuccess(p, orderRec, acc, checkNoteWarn("Màn kiểm tra chưa tải được (trang đang dùng bản cũ) — bấm Ctrl+Shift+R tải lại trang rồi bấm \"Kiểm tra lại\"."), true);
         } else {
           renderWebBuySuccess(p, orderRec, acc, null, false);
         }
