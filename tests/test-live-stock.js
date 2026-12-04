@@ -35,6 +35,11 @@ const appJs = fs.readFileSync(path.join(ROOT, "assets/app.js"), "utf8");
 const animJs = fs.readFileSync(path.join(ROOT, "assets/animations.js"), "utf8");
 const stock = JSON.parse(fs.readFileSync(
   path.join(__dirname, "..", "..", "stock-sync", "stock.json"), "utf8"));
+// Fixture chup 27/11 — tuoi kho that (stockAgeOk <= 7 ngay) het han theo
+// thoi gian thuc, khong phai do code loi: chuan hoa updated_at ve hien
+// tai de kich ban (b) kiem tra dung duong fallback live-loi -> stock.json,
+// khong kiem tra tuoi (khong co test rieng cho viec loai kho cu).
+stock.updated_at = new Date().toISOString();
 const API_URL = "https://api.test.local";
 const ACCOUNTS = stock.accounts || [];
 const TOTAL = ACCOUNTS.length; // 12116

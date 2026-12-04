@@ -1,0 +1,83 @@
+/* ============================================================================
+   Man hinh cho kiem tra ban acc — dung trong store (modal #checkModal).
+   ----------------------------------------------------------------------------
+   Mau sac HOAN TOAN lay tu bien theme cua store (index.html :root /
+   html[data-theme="light|dark"]) nen modal tu doi theo sang/toi, ke ca khi
+   user bam doi theme luc modal dang mo — khong can JS rieng cho theme.
+   Dark (mac dinh): nen #090D0C, accent emerald #10B981, gold #F5B942.
+   Light: nen kem #F6F4EE, accent xanh dam #0C4A3B, gold #92400E.
+   Cau truc + nhan buoc giong het loading.html goc (files/check-ban/).
+   ========================================================================== */
+#checkModal .modal { max-width: 480px; }
+.chk-brand { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.chk-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; color: var(--on-wine); background: var(--wine-btn); flex: none; }
+.chk-mark svg { width: 15px; height: 15px; }
+.chk-live { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; margin-left: auto; white-space: nowrap; }
+.chk-live i { width: 6px; height: 6px; border-radius: 50%; background: var(--wine); box-shadow: 0 0 0 4px color-mix(in srgb, var(--wine) 13%, transparent); animation: chk-blink 1.8s ease-in-out infinite; }
+.chk-live.err i { background: var(--danger); box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 13%, transparent); }
+.chk-live.done i { animation: none; }
+.chk-topline { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.chk-loader { width: 94px; height: 94px; margin: 28px auto 20px; position: relative; display: grid; place-items: center; }
+.chk-ring { position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--line); }
+.chk-ring::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 2px solid transparent; border-top-color: var(--wine); border-right-color: var(--gold); animation: chk-spin 1.55s cubic-bezier(.65,.05,.35,.95) infinite; }
+.chk-ring.inner { inset: 10px; animation: chk-spin 9s linear infinite reverse; }
+.chk-ring.inner::before { inset: -1px; border-width: 1px; border-top-color: var(--gold); border-right-color: transparent; border-left-color: var(--wine); animation: chk-spin 2.4s linear infinite reverse; }
+.chk-loader.stopped .chk-ring::before, .chk-loader.stopped .chk-ring.inner::before { animation: none; opacity: .25; }
+.chk-loader.stopped .chk-ring.inner { animation: none; }
+.chk-core { width: 35px; height: 35px; border-radius: 12px; display: grid; place-items: center; color: var(--wine); background: color-mix(in srgb, var(--wine) 12%, var(--surface)); animation: chk-breathe 2s ease-in-out infinite; }
+.chk-core svg { width: 17px; height: 17px; }
+.chk-loader.stopped .chk-core { animation: none; }
+.chk-core.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--surface)); }
+.chk-core.bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
+.chk-title { margin: 0; text-align: center; font-size: 21px; letter-spacing: -.02em; font-weight: 800; color: var(--ink); }
+.chk-subtitle { margin: 9px 0 20px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.chk-steps { list-style: none; margin: 0 0 20px; padding: 0; }
+.chk-steps li { display: flex; align-items: center; gap: 10px; padding: 8px 2px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.chk-steps li:last-child { border-bottom: 0; }
+.chk-st-ic { flex: 0 0 auto; width: 20px; height: 20px; display: grid; place-items: center; }
+.chk-st-ic svg { width: 16px; height: 16px; }
+.chk-st-ic .chk-dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); opacity: .55; }
+.chk-st-ic .chk-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--wine); animation: chk-spin .8s linear infinite; }
+.chk-st-ic .chk-check { color: var(--ok); }
+.chk-st-ic .chk-cross { color: var(--danger); }
+.chk-st-tx { flex: 1; }
+.chk-st-st { font-size: 11px; }
+.chk-steps li.active { color: var(--ink); font-weight: 600; }
+.chk-steps li.done { color: var(--muted); }
+.chk-steps li.error { color: var(--danger); font-weight: 600; }
+.chk-progress-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: 11px; color: var(--muted); }
+.chk-progress-head strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chk-track { height: 5px; overflow: hidden; border-radius: 9px; background: var(--surface-2); }
+.chk-bar { width: var(--progress, 0%); height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--wine), var(--gold)); transition: width .35s ease; position: relative; }
+.chk-bar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); transform: translateX(-100%); animation: chk-shimmer 1.7s ease-in-out infinite; }
+.chk-bar.done { background: var(--ok); }
+.chk-bar.bad { background: var(--danger); }
+.chk-conn { display: none; margin-top: 10px; text-align: center; font-size: 11px; color: var(--danger); }
+.chk-conn.show { display: block; }
+.chk-result { display: none; margin-top: 16px; padding: 14px 16px; border-radius: 14px; font-size: 13px; line-height: 1.55; text-align: center; }
+.chk-result.show { display: block; }
+.chk-result strong { display: block; font-size: 15px; margin-bottom: 4px; }
+.chk-result.ok { color: var(--ok); background: var(--ok-soft); border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); }
+.chk-result.bad { color: var(--danger); background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); }
+.chk-result.warn { color: var(--ink); background: var(--gold-soft); border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); }
+.chk-actions { display: none; margin-top: 16px; gap: 10px; }
+.chk-actions.show { display: grid; }
+.chk-skip { display: none; margin-top: 14px; text-align: center; }
+.chk-skip.show { display: block; }
+.chk-skip button { background: none; border: 0; padding: 6px 10px; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.chk-skip button:hover { color: var(--ink); }
+.chk-foot { margin-top: 16px; text-align: center; color: var(--muted); font-size: 11px; }
+@keyframes chk-spin { to { transform: rotate(360deg); } }
+@keyframes chk-breathe { 50% { transform: scale(.88) rotate(-8deg); opacity: .72; } }
+@keyframes chk-blink { 50% { opacity: .45; } }
+@keyframes chk-shimmer { 65%, 100% { transform: translateX(150%); } }
+@media (max-width: 480px) {
+  /* 390px: loader + padding gon lai, van vua khung modal bottom-sheet. */
+  .chk-loader { width: 76px; height: 76px; margin: 20px auto 16px; }
+  .chk-title { font-size: 19px; }
+  .chk-brand { letter-spacing: .1em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chk-live i, .chk-core, .chk-bar::after, .chk-st-ic .chk-spin { animation: none !important; }
+  .chk-ring::before { animation-duration: 3s !important; }
+}

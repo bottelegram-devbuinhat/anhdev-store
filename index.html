@@ -516,6 +516,7 @@
     <link rel="stylesheet" href="assets/uiverse.css" />
     <!-- Music player (floating bar): CSS rieng, xem assets/music-player.css. -->
     <link rel="stylesheet" href="assets/music-player.css" />
+    <link rel="stylesheet" href="assets/check-loading.css" />
   </head>
   <body>
     <div class="layout">
@@ -1003,6 +1004,43 @@
       </div>
     </div>
 
+    <!-- ============ CHECK-BAN MODAL ============
+         Man hinh cho kiem tra ban acc (check-loading.js). Cau truc + nhan
+         buoc giong loading.html goc; mau dung bien theme cua store nen tu
+         theo sang/toi. Mo sau khi mua acc co thong tin, hoac khi bam nut
+         "Kiem tra ban" o don random. -->
+    <div class="modal-wrap" id="checkModal" role="dialog" aria-modal="true" aria-labelledby="chkTitle" data-lenis-prevent>
+      <div class="modal">
+        <button class="modal-x" data-close aria-label="Đóng">✕</button>
+        <div class="chk-topline">
+          <div class="chk-brand"><span class="chk-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 16.5 12 5l7 11.5H5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="15" r="2" fill="currentColor"/></svg></span>AnhDev Store / Kiểm tra tài khoản</div>
+          <div class="chk-live" id="chkLiveBadge"><i aria-hidden="true"></i><span id="chkLiveText">Đang kiểm tra</span></div>
+        </div>
+        <div class="chk-loader" id="chkLoader" aria-hidden="true">
+          <span class="chk-ring"></span><span class="chk-ring inner"></span>
+          <span class="chk-core" id="chkCore"><svg viewBox="0 0 24 24" fill="none"><path d="m12 3 1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8L12 3Z" fill="currentColor"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" fill="currentColor"/></svg></span>
+        </div>
+        <h3 class="chk-title" id="chkTitle">Đang kiểm tra tài khoản</h3>
+        <p class="chk-subtitle" id="chkSubtitle">Hệ thống đang đăng nhập Garena và kiểm tra tình trạng acc. Vui lòng không tắt trang trong lúc chờ.</p>
+        <ol class="chk-steps" id="chkSteps" aria-label="Các bước kiểm tra">
+          <li data-step="connect_proxy"><span class="chk-st-ic"><span class="chk-dot" aria-hidden="true"></span></span><span class="chk-st-tx">Kết nối proxy</span><span class="chk-st-st">Chờ</span></li>
+          <li data-step="login"><span class="chk-st-ic"><span class="chk-dot" aria-hidden="true"></span></span><span class="chk-st-tx">Đăng nhập Garena</span><span class="chk-st-st">Chờ</span></li>
+          <li data-step="check_ban"><span class="chk-st-ic"><span class="chk-dot" aria-hidden="true"></span></span><span class="chk-st-tx">Kiểm tra tình trạng</span><span class="chk-st-st">Chờ</span></li>
+          <li data-step="skins"><span class="chk-st-ic"><span class="chk-dot" aria-hidden="true"></span></span><span class="chk-st-tx">Lấy thông tin tướng/skin</span><span class="chk-st-st">Chờ</span></li>
+        </ol>
+        <div class="chk-progress-head"><span id="chkStepLabel">Đang kết nối proxy</span><strong id="chkPctText">0%</strong></div>
+        <div class="chk-track" role="progressbar" aria-label="Tiến độ kiểm tra" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="chkTrack"><div class="chk-bar" id="chkBar" style="--progress: 0%"></div></div>
+        <p class="chk-conn" id="chkConn">Mất kết nối, đang thử lại…</p>
+        <div class="chk-result" id="chkResult" role="alert"></div>
+        <div class="chk-actions" id="chkActions">
+          <button class="btn btn-wine" id="chkBtnPrimary" type="button">Xem tài khoản ngay</button>
+          <button class="btn btn-ghost" id="chkBtnSecondary" type="button" style="display:none">Kiểm tra lại</button>
+        </div>
+        <div class="chk-skip" id="chkSkip"><button id="chkBtnSkip" type="button">Bỏ qua, xem acc ngay</button></div>
+        <div class="chk-foot"><span id="chkFootText">Vui lòng không tắt trang trong lúc kiểm tra</span></div>
+      </div>
+    </div>
+
     <!-- ============ CHECK-IN MODAL ============ -->
     <div class="modal-wrap" id="checkinModal" role="dialog" aria-modal="true" aria-labelledby="checkinTitle" data-lenis-prevent>
       <div class="modal">
@@ -1053,6 +1091,7 @@
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" integrity="sha384-g4NTh/Iv5PPU4xPyhEWqPcwtNXOvdaDI8LLnyYfyNZOjKJeYQyjzQ9X5275eBjpt" crossorigin="anonymous" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.14/dist/lenis.min.js" integrity="sha384-O55L/6rhHr9CFvrxqv5luxOCcmVaBmETbZbJDP+Do8T0pztTACsFBD/IXCNkj7DV" crossorigin="anonymous" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" integrity="sha384-sPwMflxqfAN+Q5mvlkLmHiX3PORGbZSXHiSGPTXT9VHCD/AB+b+r+vJWsqprv+7k" crossorigin="anonymous" defer></script>
+    <script src="assets/check-loading.js" defer></script>
     <script src="assets/app.js" defer></script>
     <script src="assets/music-player.js" defer></script>
     <script src="assets/animations.js" defer></script>

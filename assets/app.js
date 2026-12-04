@@ -2150,6 +2150,8 @@
 
   /* ================= BUY FLOW ================= */
   var buyTarget = null;
+  /* Don mua gan nhat (de nut "Kiem tra lai" trong modal mua mo lai check). */
+  var lastBuyCheck = null;
   document.addEventListener("click", function(e){
     var btn = e.target.closest("[data-buy]");
     if (!btn) return;
@@ -2238,6 +2240,102 @@
     }
     openModal("#buyModal");
   }
+  /* ============ CHECK-BAN SAU KHI MUA (check-loading.js) ============
+     Acc CO THONG TIN (cat detail) mua xong thi tu check ban:
+     probe GET /api/check/progress?code= 1 lan — co check dang chay thi mo
+     modal check (poll 1s/lan); khong co check (404/loi mang) thi hien ket
+     qua mua nhu cu kem ghi chu, KHONG ket o man loading.
+     Acc RANDOM mua xong KHONG tu check — chi co nut "Kiem tra ban" o don
+     hang (mo check thu cong, chi xem, KHONG hoan tien).
+     Ket qua ban o che do mua: backend DA hoan tien + xoa acc truoc khi tra
+     done/banned — frontend chi hien thi, khong tu hoan tien. */
+  function renderWebBuySuccess(p, order, acc, noteHtml, showRetry){
+    $("#buySub").textContent = "Mua thành công · Mã đơn " + order.code;
+    $("#buyBody").innerHTML =
+      (noteHtml ? noteHtml : "") +
+      '<div class="sum-row"><span>' + L("buyProd") + '</span><b>' + esc(p.name) + '</b></div>' +
+      '<div class="sum-row"><span>' + L("buyPrice") + '</span><b>' + fmt(order.price) + '</b></div>' +
+      '<div class="sum-row total"><span>' + L("buyAfter") + '</span><b>' + fmt(order.balance) + '</b></div>' +
+      '<div class="cred"><div class="cred-row"><span class="k">' + L("credUser") + '</span><code>' + esc(acc.username) + '</code><button class="copy-btn" data-copy="' + esc(acc.username) + '">Sao chép</button></div>' +
+      '<div class="cred-row"><span class="k">' + L("credPass") + '</span><code>' + esc(acc.password) + '</code><button class="copy-btn" data-copy="' + esc(acc.password) + '">Sao chép</button></div></div>' +
+      '<p class="buy-once">' + L("buyOneTime") + '</p>';
+    $("#buyActions").innerHTML = '<button class="btn btn-ghost" data-buy-cancel>Đóng</button>' +
+      (showRetry ? '<button class="btn btn-wine" data-check-retry>Kiểm tra lại</button>' : "") +
+      '<button class="btn btn-wine" data-buy-orders>Xem đơn hàng</button>';
+  }
+  function checkNoteOk(text){
+    return '<div style="background:var(--ok-soft);color:var(--ok);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px">✓ ' + esc(text) + '</div>';
+  }
+  function checkNoteWarn(text){
+    return '<div style="background:var(--gold-soft);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px">' + esc(text) + '</div>';
+  }
+  function renderWebBuyBanned(p, order){
+    /* Khong hien tk|mk: acc da bi xoa khoi he thong, tien da hoan ve vi. */
+    $("#buySub").textContent = "Acc đã bị ban · Mã đơn " + order.code;
+    $("#buyBody").innerHTML =
+      '<div class="sum-row"><span>' + L("buyProd") + '</span><b>' + esc(p.name) + '</b></div>' +
+      '<div class="sum-row"><span>' + L("buyPrice") + '</span><b>' + fmt(order.price) + '</b></div>' +
+      '<div style="background:var(--danger-soft);color:var(--danger);border-radius:10px;padding:12px;font-size:13px;line-height:1.55">Acc này đã bị Garena khóa nên hệ thống đã hoàn tiền ' + fmt(order.price) + ' về ví và xóa acc khỏi kho.</div>';
+    $("#buyActions").innerHTML = '<button class="btn btn-ghost" data-buy-cancel>Đóng</button><button class="btn btn-wine" data-buy-orders>Xem đơn hàng</button>';
+  }
+  function markOrderRefunded(code){
+    state.orders.forEach(function(o){ if (o && o.code === code){ o.refunded = true; delete o.user; delete o.pass; } });
+    saveWebOrders();
+  }
+  function refreshBalanceFromMe(){
+    backendFetch("/api/auth/me").then(function(d){
+      if (d && d.user && typeof d.user.balance === "number"){ state.balance = d.user.balance; refreshUserUI(); }
+    }).catch(function(){ /* giu so du cu — tien hoan se ve sau khi dong bo lai */ });
+  }
+  function startBuyCheck(p, order, acc){
+    /* Modal mua dang hien loader "dang xu ly" trong luc probe (nhanh). */
+    $("#buySub").textContent = "Mua thành công · Mã đơn " + order.code;
+    $("#buyBody").innerHTML = uivLoaderHtml("buyWebProcessing");
+    $("#buyActions").innerHTML = "";
+    CheckLoading.probeCheck(order.code).then(function(r){
+      if (r.available){
+        CheckLoading.open({
+          code: order.code, mode: "buy",
+          onSkip: function(){ renderWebBuySuccess(p, order, acc, null, false); },
+          onDone: function(verdict){
+            if (verdict === "banned"){
+              markOrderRefunded(order.code);
+              renderWebBuyBanned(p, order);
+              refreshBalanceFromMe();
+              toast("Acc đã bị ban — đã hoàn tiền " + fmt(order.price) + " về ví.", "error");
+            } else if (verdict === "clean"){
+              renderWebBuySuccess(p, order, acc, checkNoteOk("Đã kiểm tra: acc không bị ban."), false);
+            } else if (verdict === "unknown"){
+              renderWebBuySuccess(p, order, acc, checkNoteWarn("Chưa xác định được tình trạng ban — acc vẫn giữ nguyên, chưa hoàn tiền."), true);
+            } else {
+              renderWebBuySuccess(p, order, acc, checkNoteWarn("Không kiểm tra được ban lúc này — acc vẫn giữ nguyên, chưa hoàn tiền."), true);
+            }
+          }
+        });
+      } else {
+        /* Checker tat / chua co check cho don nay / loi mang: bao ro roi
+           hien ket qua mua nhu cu, kem nut Kiem tra lai. */
+        renderWebBuySuccess(p, order, acc, checkNoteWarn("Chưa kiểm tra được ban lúc này (máy chủ kiểm tra chưa phản hồi) — acc vẫn hiển thị bình thường."), true);
+      }
+    });
+  }
+  function openManualCheck(code){
+    /* Nut "Kiem tra ban" o don random: POST /api/shop/orders/<code>/check-ban
+       (JWT chu don) roi mo modal o che do manual — chi xem ket qua,
+       KHONG hoan tien. */
+    if (!window.CheckLoading){ toast("Không mở được màn kiểm tra, thử tải lại trang.", "error"); return; }
+    CheckLoading.startManualCheck(code, state.webToken).then(function(r){
+      if (!r.started){
+        if (r.reason === "rate_limited") toast("Bạn bấm kiểm tra quá nhiều lần. Thử lại sau 1 giờ.", "error");
+        else if (r.reason === "checker_disabled") toast("Chưa cấu hình service kiểm tra ban.", "error");
+        else if (r.reason === "refunded") toast("Đơn này đã được hoàn tiền.", "error");
+        else if (r.reason === "not_found") toast("Không tìm thấy đơn hàng này.", "error");
+        else toast("Không bắt đầu được lần kiểm tra, thử lại sau.", "error");
+        return;
+      }
+      CheckLoading.open({ code: code, mode: "manual" });
+    });
+  }
   function completeWebBuy(p){
     /* Nut "Xác nhận mua" da bi disable o handler click (chong double-click).
        Trong luc cho backend: hien trang thai dang xu ly, khong cho bam lai. */
@@ -2252,23 +2350,23 @@
            dang mo (neu co) de acc do khong hien nut Mua nua. */
         SELLER_PRODUCTS = SELLER_PRODUCTS.filter(function(x){ return x.code !== p.code; });
         if (sellerCurrent) renderShopAccounts();
-        state.orders.unshift({
+        var orderRec = {
           code: order.code, demo: false, productName: p.name,
           price: order.price, time: nowStr(),
-          user: acc.username, pass: acc.password
-        });
+          user: acc.username, pass: acc.password, kind: p.cat
+        };
+        state.orders.unshift(orderRec);
         saveWebOrders(); // chỉ lưu metadata đơn xuống localStorage — tk|mk chỉ giữ trong RAM (state.orders) của phiên này
         refreshUserUI(); renderProducts(); renderStockBar();
-        $("#buySub").textContent = "Mua thành công · Mã đơn " + order.code;
-        $("#buyBody").innerHTML =
-          '<div class="sum-row"><span>' + L("buyProd") + '</span><b>' + esc(p.name) + '</b></div>' +
-          '<div class="sum-row"><span>' + L("buyPrice") + '</span><b>' + fmt(order.price) + '</b></div>' +
-          '<div class="sum-row total"><span>' + L("buyAfter") + '</span><b>' + fmt(order.balance) + '</b></div>' +
-          '<div class="cred"><div class="cred-row"><span class="k">' + L("credUser") + '</span><code>' + esc(acc.username) + '</code><button class="copy-btn" data-copy="' + esc(acc.username) + '">Sao chép</button></div>' +
-          '<div class="cred-row"><span class="k">' + L("credPass") + '</span><code>' + esc(acc.password) + '</code><button class="copy-btn" data-copy="' + esc(acc.password) + '">Sao chép</button></div></div>' +
-          '<p class="buy-once">' + L("buyOneTime") + '</p>';
-        $("#buyActions").innerHTML = '<button class="btn btn-ghost" data-buy-cancel>Đóng</button><button class="btn btn-wine" data-buy-orders>Xem đơn hàng</button>';
+        lastBuyCheck = { p: p, order: orderRec, acc: acc };
         toast("Mua thành công! Đã trừ " + fmt(order.price) + " khỏi ví.");
+        /* Acc co thong tin: tu check ban roi moi hien ket qua. Acc random:
+           hien ket qua nhu cu (nut "Kiem tra ban" nam o don hang). */
+        if (window.CheckLoading && CheckLoading.shouldAutoCheck(p)){
+          startBuyCheck(p, orderRec, acc);
+        } else {
+          renderWebBuySuccess(p, orderRec, acc, null, false);
+        }
       })
       .catch(function(err){
         if (err && err.status === 409){
@@ -2300,6 +2398,8 @@
   $("#buyModal").addEventListener("click", function(e){
     if (e.target.closest("[data-buy-cancel]")) closeModal($("#buyModal"));
     if (e.target.closest("[data-buy-topup]")){ closeModal($("#buyModal")); showView("topup"); }
+    var cr = e.target.closest("[data-check-retry]");
+    if (cr && lastBuyCheck){ startBuyCheck(lastBuyCheck.p, lastBuyCheck.order, lastBuyCheck.acc); return; }
     var cb = e.target.closest("[data-buy-confirm]");
     if (cb && buyTarget){
       if (cb.disabled) return;
@@ -2367,8 +2467,12 @@
       return;
     }
     box.innerHTML = state.orders.map(function(o, i){
-      var cred, eyeBtn = "";
-      if (o.user && o.pass){
+      var cred, eyeBtn = "", checkBtn = "";
+      if (o.refunded){
+        /* Don bi ban: backend da hoan tien + xoa acc — khong hien tk|mk,
+           khong co nut mat / xem lai / kiem tra ban nua. */
+        cred = '<div class="cred"><div class="cred-row"><span class="k">Hoàn tiền</span><span style="font-size:13px">Acc đã bị ban — hệ thống đã hoàn tiền về ví và xóa acc khỏi kho.</span></div></div>';
+      } else if (o.user && o.pass){
         cred = '<div class="cred"><div class="cred-row"><span class="k">' + L("credUser") + '</span><code class="cred-val">' + CRED_MASK + '</code><button class="copy-btn" data-copy="' + esc(o.user) + '">Copy</button></div>' +
           '<div class="cred-row"><span class="k">' + L("credPass") + '</span><code class="cred-val">' + CRED_MASK + '</code><button class="copy-btn" data-copy="' + esc(o.pass) + '">Copy</button></div></div>';
         eyeBtn = '<button type="button" class="ord-eye-btn" data-eye="' + i + '" aria-pressed="false" aria-label="' + esc(L("eyeShow")) + '" title="' + esc(L("eyeShow")) + '" style="margin-left:auto;background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:8px;width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none">' + EYE_SVG + '</button>';
@@ -2379,7 +2483,13 @@
         cred = '<div class="cred"><div class="cred-row"><span class="k">' + L("ordRecv") + '</span><span style="font-size:13px">' + L("ordRecvOnce") + '</span></div>' +
           '<div class="cred-row" style="margin-top:8px"><button type="button" class="btn btn-ghost ord-reveal-btn" data-reveal="' + esc(o.code) + '" data-idx="' + i + '">' + L("ordReveal") + '</button></div></div>';
       }
-      return '<div class="order"><div class="order-top"><b>' + esc(o.productName) + '</b>' + (o.demo ? '<span class="badge pend">Demo</span>' : '') + '<span class="badge">Đã bàn giao</span>' + eyeBtn + '</div>' +
+      if (!o.demo && !o.refunded && (o.kind === "random-tele" || o.kind === "random-lq")){
+        /* Don acc random: nut kiem tra ban thu cong — chi xem ket qua,
+           KHONG hoan tien (xem openManualCheck). Don demo / don info /
+           don da hoan tien thi khong co nut nay. */
+        checkBtn = '<button type="button" class="btn btn-ghost ord-check-btn" data-check-ban="' + esc(o.code) + '" style="margin-left:8px">Kiểm tra ban</button>';
+      }
+      return '<div class="order"><div class="order-top"><b>' + esc(o.productName) + '</b>' + (o.demo ? '<span class="badge pend">Demo</span>' : '') + (o.refunded ? '<span class="badge">Đã hoàn tiền</span>' : '<span class="badge">Đã bàn giao</span>') + eyeBtn + checkBtn + '</div>' +
         '<div class="meta">Mã đơn ' + esc(o.code) + ' · ' + esc(o.time) + ' · ' + fmt(o.price) + '</div>' + cred + '</div>';
     }).join("");
     /* Gắn eye-toggle cho từng đơn: bấm mắt đổi textContent của 2 ô tk/mk
@@ -2397,6 +2507,13 @@
         btn.setAttribute("aria-label", shown ? L("eyeShow") : L("eyeHide"));
         btn.title = shown ? L("eyeShow") : L("eyeHide");
         btn.innerHTML = shown ? EYE_SVG : EYE_OFF_SVG;
+      });
+    });
+    /* Nut "Kiem tra ban" o don acc random: mo check thu cong (chi xem). */
+    $$(".ord-check-btn", box).forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var code = btn.getAttribute("data-check-ban");
+        if (code) openManualCheck(code);
       });
     });
     /* Xem lai tk|mk cho don khong co ban local: GET /api/shop/orders/<code>/
