@@ -90,6 +90,11 @@
   var STOCK_LIVE_TIMEOUT_MS = 60000;
   var BOT_LINK = "https://t.me/devbn_bot";
   var SYNC = { mode:"syncing", updatedAt:null }; // mode: "syncing" | "live" | "saved" | "demo"
+  /* Bao tri shop: backend GET /api/maintenance quyet dinh; on=true thi
+     hien banner + khoa moi nut Mua (cardHtml render disabled, handler
+     mua chan them 1 lop). Fetch loi thi giu off (fail-open UI — backend
+     van chan mua bang 503). */
+  var MAINTENANCE = { on:false, message:"" };
   // Số dư thật lấy từ bot; synced=false nghĩa là đang dùng số dư demo cục bộ.
   var BALANCE = { synced:false, web:false, updatedAt:null };
 
@@ -664,7 +669,9 @@
        dang nhap); admin thay nut Mua binh thuong. */
     var whiteLocked = isWhiteLockedForUser(p);
     var btn = p.stock > 0
-      ? (whiteLocked
+      ? (MAINTENANCE.on
+        ? '<button class="buy-btn out maintenance-disabled" disabled data-buy="' + esc(p.id) + '">' + L("buyNow") + '</button>'
+        : whiteLocked
         ? '<button class="buy-btn out" disabled>' + L("buyNow") + '</button>'
         : '<button class="buy-btn uiv-shine-btn" data-buy="' + esc(p.id) + '">' + L("buyNow") + '</button>')
       : '<button class="buy-btn out" disabled>' + L("soldOut") + '</button>';
@@ -1518,6 +1525,42 @@
       })
       .catch(function(){ return 0; });
   }
+  /* ===== BAO TRI SHOP (maintenance) =====
+     GET /api/maintenance (cong khai) -> {ok, maintenance, message}.
+     Bat: hien banner + khoa moi nut Mua/Xac nhan mua dang co trong DOM
+     va ve lai luoi (cardHtml render nut disabled khi MAINTENANCE.on).
+     Tat/loi fetch: shop nhu cu (fail-open UI). */
+  function maintenanceMsg(){
+    return MAINTENANCE.message || "Shop tạm ngưng bảo trì, vui lòng quay lại sau ít phút.";
+  }
+  function applyMaintenance(d){
+    var prev = MAINTENANCE.on;
+    MAINTENANCE.on = !!(d && d.maintenance);
+    MAINTENANCE.message = (d && d.message) ? String(d.message) : "";
+    var banner = $("#maintenanceBanner");
+    if (banner){
+      banner.hidden = !MAINTENANCE.on;
+      var msg = $("#maintenanceMsg");
+      if (msg) msg.textContent = MAINTENANCE.on ? maintenanceMsg() : "";
+    }
+    document.body.classList.toggle("maintenance-on", MAINTENANCE.on);
+    $$("[data-buy], [data-buy-confirm]").forEach(function(b){
+      b.disabled = MAINTENANCE.on;
+      b.classList.toggle("maintenance-disabled", MAINTENANCE.on);
+    });
+    /* Chi ve lai luoi khi trang thai doi (lan check dau tra off thi
+       khong dung vao skeleton/luoi dang tai). */
+    if (prev !== MAINTENANCE.on){
+      renderProducts();
+      if (sellerCurrent) renderShopAccounts();
+    }
+  }
+  function checkMaintenance(){
+    if (!backendReady()) return Promise.resolve(false);
+    return backendFetch("/api/maintenance")
+      .then(function(d){ applyMaintenance(d || {}); return MAINTENANCE.on; })
+      .catch(function(){ return false; }); /* fail-open: giu shop nhu cu */
+  }
   /* ================= GIAN HÀNG (SELLER) =================
      Muc "Gian hang" tren store: list shop active tu GET /api/seller/shops
      (public); bam vao shop -> xem acc cua shop do (GET
@@ -2155,6 +2198,9 @@
   document.addEventListener("click", function(e){
     var btn = e.target.closest("[data-buy]");
     if (!btn) return;
+    /* Bao tri: nut da disabled, day la lop chan thu hai (nut con sot
+       trong DOM cu / bi bat lai bang devtools) — khong mo modal mua. */
+    if (MAINTENANCE.on){ toast(maintenanceMsg(), "warning"); return; }
     /* Tim acc trong kho chinh truoc, roi trong acc gian hang (seller) —
        ca hai deu mua qua openBuyModal/completeWebBuy nhu nhau. */
     var buyId = btn.getAttribute("data-buy");
@@ -2374,6 +2420,25 @@
         }
       })
       .catch(function(err){
+        if (err && err.status === 503 && err.data && err.data.error === "maintenance"){
+          /* Backend bat bao tri giua chung: hien banner + khoa nut Mua
+             ngay, bao ro ly do trong modal (khong fallback modal bot). */
+          applyMaintenance({ maintenance:true, message: err.data.message || "" });
+          toast(maintenanceMsg(), "warning");
+          var mBody = $("#buyBody"), mActions = $("#buyActions");
+          mBody.textContent = "";
+          var mNote = document.createElement("div");
+          mNote.className = "shortfall";
+          mNote.textContent = maintenanceMsg();
+          mBody.appendChild(mNote);
+          mActions.textContent = "";
+          var mClose = document.createElement("button");
+          mClose.className = "btn btn-ghost";
+          mClose.setAttribute("data-buy-cancel", "");
+          mClose.textContent = "Đóng";
+          mActions.appendChild(mClose);
+          return;
+        }
         if (err && err.status === 409){
           /* Acc vua bi nguoi khac mua: an khoi luoi ngay, giu modal mo. */
           markSoldCode(p.code);
@@ -2407,6 +2472,7 @@
     if (cr && lastBuyCheck){ startBuyCheck(lastBuyCheck.p, lastBuyCheck.order, lastBuyCheck.acc); return; }
     var cb = e.target.closest("[data-buy-confirm]");
     if (cb && buyTarget){
+      if (MAINTENANCE.on){ toast(maintenanceMsg(), "warning"); return; }
       if (cb.disabled) return;
       /* Phong khi nut Mua trang con sot lai sau khi doi phien (vd luoi
          chua ve lai kip): chan o day luon, khong goi API mua. */
@@ -3446,6 +3512,7 @@
   refreshCardBackendNote();
   syncStock();
   fetchSoldCodes(); // an acc da ban tren web khoi luoi (loi thi giu nguyen luoi)
+  checkMaintenance(); // bao tri: hien banner + khoa nut Mua (loi thi shop nhu cu)
   loadShops(); // muc Gian hang: list shop active (loi thi hien "Chua co gian hang nao")
   /* Số dư thật: làm mới mỗi 60 giây khi tab đang hiển thị, và ngay khi
      người dùng quay lại tab (mở lại shop). */

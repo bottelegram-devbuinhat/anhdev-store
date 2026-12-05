@@ -519,6 +519,13 @@
     <link rel="stylesheet" href="assets/check-loading.css" />
   </head>
   <body>
+    <!-- Banner bao tri: an mac dinh, app.js hien khi GET /api/maintenance
+         tra maintenance=true (kem khoa nut Mua). Loi fetch thi giu an. -->
+    <div class="maintenance-banner" id="maintenanceBanner" role="alert" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18v3h3l5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7Z"/></svg>
+      <strong>Shop tạm ngưng bảo trì</strong>
+      <span id="maintenanceMsg"></span>
+    </div>
     <div class="layout">
       <div class="scrim" id="scrim"></div>
 

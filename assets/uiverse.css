@@ -1215,3 +1215,24 @@ html[data-theme="dark"] .card[data-cat="random-lq"] .card-head .game{color:#C4B5
 .transfer-info .row b,
 .pay-val{font-variant-numeric:tabular-nums;}
 
+
+/* ---------- Bao tri shop (maintenance) ----------
+   Banner tren cung khi backend bat bao tri; nut Mua bi khoa
+   (disabled + class maintenance-disabled) o ca luoi chinh lan gian hang. */
+.maintenance-banner{
+  position:sticky; top:0; z-index:60;
+  display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap;
+  padding:12px 16px; text-align:center;
+  background:linear-gradient(90deg,#8B5CF6,#06B6D4); color:#fff;
+  font-size:15px; line-height:1.45;
+}
+.maintenance-banner[hidden]{display:none;}
+.maintenance-banner svg{
+  width:20px; height:20px; flex:none; fill:none; stroke:#fff;
+  stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round;
+}
+.maintenance-banner strong{font-weight:800; letter-spacing:.01em;}
+.buy-btn.maintenance-disabled,
+button[data-buy-confirm].maintenance-disabled{
+  opacity:.55; cursor:not-allowed; filter:grayscale(.35);
+}
