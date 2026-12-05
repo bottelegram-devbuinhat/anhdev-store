@@ -86,6 +86,33 @@ function fakeFetch(url, opts){
     return Promise.resolve(makeResp(404, { ok: false, error: "account_not_found",
       message: "Khong tim thay acc nay trong kho." }));
   }
+  /* Check theo khoang: POST start + GET progress + POST cancel */
+  if (u.indexOf("/api/admin/shop/check-range/progress") !== -1) {
+    progressPolls.range = (progressPolls.range || 0) + 1;
+    if (progressPolls.range < 2)
+      return Promise.resolve(makeResp(200, { ok: true, running: true,
+        total: 2, done: 1, current: "LQ9002", cancelled: false,
+        counts: { clean: 1, banned: 0, unknown: 0, error: 0 },
+        results: [{ code: "LQ9001", result: "clean" }],
+        skipped: ["LQ9004"] }));
+    return Promise.resolve(makeResp(200, { ok: true, running: false,
+      total: 2, done: 2, current: null, cancelled: false,
+      counts: { clean: 1, banned: 1, unknown: 0, error: 0 },
+      results: [{ code: "LQ9001", result: "clean" },
+                { code: "LQ9002", result: "banned" }],
+      skipped: ["LQ9004"] }));
+  }
+  if (u.indexOf("/api/admin/shop/check-range/cancel") !== -1)
+    return Promise.resolve(makeResp(200, { ok: true, cancelled: true }));
+  if (u.indexOf("/api/admin/shop/check-range") !== -1 &&
+      (opts.method || "GET") === "POST") {
+    if (body && body.from_code === "LQ0001" && body.to_code === "LQ0200")
+      return Promise.resolve(makeResp(400, { ok: false,
+        error: "range_too_large", max: 100 }));
+    progressPolls.range = 0;
+    return Promise.resolve(makeResp(202, { ok: true, total: 2,
+      skipped: ["LQ9004"], from_code: "LQ9001", to_code: "LQ9002" }));
+  }
   /* Check acc: GET tien do/ket qua */
   if (u.indexOf("/api/check/progress") !== -1) {
     const m = u.match(/[?&]code=([^&]*)/);
@@ -270,6 +297,38 @@ function rows(d, outId){
   check("h2. ve Tat ca: du 2 dong",
     rows(d, "loginHistOut").length === 2,
     "tim thay " + rows(d, "loginHistOut").length + " dong");
+
+  console.log("== j. Check theo khoang ma ==");
+  check("j1. co o tu ma/den ma + nut check khoang + nut dung",
+    !!d.querySelector("#rangeFrom") && !!d.querySelector("#rangeTo") &&
+    !!d.querySelector("#rangeStartBtn") && !!d.querySelector("#rangeStopBtn"));
+  d.querySelector("#rangeFrom").value = "LQ0001";
+  d.querySelector("#rangeTo").value = "LQ0200";
+  d.querySelector("#rangeStartBtn").click();
+  await sleep(300);
+  check("j2. khoang qua lon -> bao loi toi da 100 acc",
+    d.querySelector("#rangeErr").textContent.indexOf("tối đa 100 acc") !== -1,
+    d.querySelector("#rangeErr").textContent);
+  calls = [];
+  d.querySelector("#rangeFrom").value = "LQ9001";
+  d.querySelector("#rangeTo").value = "LQ9002";
+  d.querySelector("#rangeStartBtn").click();
+  await sleep(2600);
+  check("j3. da POST /api/admin/shop/check-range dung from/to",
+    calls.some(function(c){
+      return c.method === "POST" &&
+        c.url.indexOf("/api/admin/shop/check-range") !== -1 &&
+        c.body && c.body.from_code === "LQ9001" && c.body.to_code === "LQ9002";
+    }), JSON.stringify(calls));
+  check("j4. hien tong ket + bang ket qua 2 acc + bo qua 1 ma",
+    d.querySelector("#rangeOut").textContent.indexOf("Đã check 2/2") !== -1 &&
+    d.querySelector("#rangeOut").textContent.indexOf("Bỏ qua 1 mã") !== -1 &&
+    rows(d, "rangeOut").length === 2 &&
+    d.querySelector("#rangeOut").textContent.indexOf("Bị ban") !== -1,
+    d.querySelector("#rangeOut").textContent);
+  check("j5. thanh tien do 100% + nut dung an khi xong",
+    d.querySelector("#rangeProgressBar").style.width === "100%" &&
+    d.querySelector("#rangeStopBtn").classList.contains("hidden"));
 
   console.log("== i. khong dung innerHTML/onclick/localStorage ==");
   ["innerHTML", "outerHTML", "onclick", "localStorage", "document.write"].forEach(function(bad){

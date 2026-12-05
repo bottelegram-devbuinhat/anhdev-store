@@ -308,6 +308,25 @@
           </div>
           <p class="err" id="checkErr" role="alert"></p>
           <div id="checkOut" class="out-block"></div>
+          <div class="search-row">
+            <div class="field">
+              <label for="rangeFrom">Check theo khoảng — từ mã</label>
+              <input class="input mono" id="rangeFrom" type="text" placeholder="Ví dụ: LQ0001" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="rangeTo">Đến mã</label>
+              <input class="input mono" id="rangeTo" type="text" placeholder="Ví dụ: LQ0100" autocomplete="off">
+            </div>
+            <button class="btn btn-primary" id="rangeStartBtn" type="button">Check cả khoảng</button>
+            <button class="btn btn-secondary hidden" id="rangeStopBtn" type="button">Dừng</button>
+          </div>
+          <p class="note">Check lần lượt từng acc trong khoảng, tối đa 100 acc mỗi lần. Mã không có trong kho sẽ bị bỏ qua. Mỗi acc mất khoảng 1 phút, khoảng càng lớn càng lâu.</p>
+          <div class="check-progress hidden" id="rangeProgressWrap">
+            <div class="progress-track"><div class="progress-bar" id="rangeProgressBar"></div></div>
+            <p class="note" id="rangeProgressMsg">Đang check…</p>
+          </div>
+          <p class="err" id="rangeErr" role="alert"></p>
+          <div id="rangeOut" class="out-block"></div>
         </section>
 
         <section class="card section-gap" id="sec-loginhist">

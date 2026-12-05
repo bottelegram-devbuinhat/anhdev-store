@@ -22,6 +22,7 @@ let histCache = [];
 let histLoaded = false;
 let histFilter = "all";
 let checkPollTimer = null;
+let rangePollTimer = null;
 
 function el(i){ return document.getElementById(i); }
 function ce(t, c, x){
@@ -1469,6 +1470,92 @@ async function doCheckRun(){
   } finally { lock(b, false); }
 }
 
+/* Check theo khoang ma: POST /api/admin/shop/check-range chay batch
+   o backend (tuan tu, toi da 100 acc), poll progress moi 2 giay,
+   nut Dung goi cancel (dung sau acc dang check). */
+function renderRange(d){
+  let o = el("rangeOut");
+  clr(o);
+  let c = d.counts || {};
+  let head = "Đã check " + fmt(d.done || 0) + "/" + fmt(d.total || 0) +
+    " acc — Không ban: " + fmt(c.clean || 0) +
+    " · Bị ban: " + fmt(c.banned || 0) +
+    " · Chưa xác định: " + fmt(c.unknown || 0) +
+    " · Lỗi: " + fmt(c.error || 0);
+  if (d.skipped && d.skipped.length) {
+    head += " · Bỏ qua " + fmt(d.skipped.length) + " mã không có trong kho";
+  }
+  if (d.cancelled && !d.running) head += " · Đã dừng theo yêu cầu";
+  o.appendChild(ce("p", "note mb-3", head));
+  if (d.results && d.results.length) {
+    let r = d.results.map(function(x){
+      return [{ e: codeCell(x.code), c: "code" }, { e: checkBadge(x.result) }];
+    });
+    o.appendChild(tbl([{ t: "Mã acc" }, { t: "Kết quả" }], r));
+    d.results.forEach(function(x){ soldCheckMap[x.code] = x.result; });
+    if (soldLoaded) renderSold();
+  }
+  let pct = d.total ? Math.round(100 * (d.done || 0) / d.total) : 100;
+  el("rangeProgressWrap").classList.remove("hidden");
+  el("rangeProgressBar").style.width = pct + "%";
+  el("rangeProgressMsg").textContent = d.running
+    ? "Đang check " + (d.current || "…") + " (" + fmt(d.done || 0) + "/" + fmt(d.total || 0) + ")…"
+    : "Hoàn tất (" + pct + "%).";
+  el("rangeStopBtn").classList.toggle("hidden", !d.running);
+  lock(el("rangeStartBtn"), !!d.running);
+}
+function pollRange(){
+  if (rangePollTimer) { clearInterval(rangePollTimer); rangePollTimer = null; }
+  let tick = async function(){
+    try {
+      let d = await api("/api/admin/shop/check-range/progress");
+      renderRange(d);
+      if (!d.running) {
+        clearInterval(rangePollTimer); rangePollTimer = null;
+        toast("Check khoảng xong: " + fmt(d.done || 0) + "/" + fmt(d.total || 0) + " acc.", true);
+      }
+    } catch (e) { /* loi mang tam thoi: poll tiep */ }
+  };
+  tick();
+  rangePollTimer = setInterval(tick, 2000);
+}
+async function doRangeStart(){
+  let f = el("rangeFrom").value.trim().toUpperCase();
+  let t = el("rangeTo").value.trim().toUpperCase();
+  err("rangeErr", "");
+  if (!f || !t) { err("rangeErr", "Nhập cả mã bắt đầu và mã kết thúc (ví dụ LQ0001 đến LQ0100)."); return; }
+  let b = el("rangeStartBtn");
+  lock(b, true);
+  try {
+    let d = await api("/api/admin/shop/check-range",
+      { method: "POST", body: { from_code: f, to_code: t } });
+    toast("Đang check " + fmt(d.total) + " acc từ " + d.from_code + " đến " + d.to_code + "…");
+    pollRange();
+  } catch (e) {
+    lock(b, false);
+    if (e.status === 400 && e.code === "range_too_large") {
+      err("rangeErr", "Khoảng quá lớn: mỗi lần check tối đa 100 acc. Thu hẹp khoảng lại.");
+    } else if (e.status === 400) {
+      err("rangeErr", "Khoảng mã không hợp lệ. Nhập dạng LQ0001 đến LQ0100, mã đầu nhỏ hơn mã cuối.");
+    } else if (e.status === 409) {
+      err("rangeErr", "Đang có một lượt check khoảng chạy. Đang theo dõi tiến độ…");
+      pollRange();
+    } else if (e.status === 503) {
+      err("rangeErr", "Tính năng check đang tắt ở backend (thiếu cấu hình checker).");
+    } else {
+      err("rangeErr", "Không chạy được check khoảng: " + e.message);
+    }
+  }
+}
+async function doRangeStop(){
+  try {
+    await api("/api/admin/shop/check-range/cancel", { method: "POST", body: {} });
+    toast("Đã yêu cầu dừng — acc đang check xong sẽ dừng.");
+  } catch (e) {
+    err("rangeErr", "Không dừng được: " + e.message);
+  }
+}
+
 /* Tu bang don da ban bam Check: dien ma, cuon toi muc Check acc,
    va xem ket qua ngay. */
 function gotoCheck(code, view){
@@ -1603,6 +1690,8 @@ el("soldSortBtn").addEventListener("click", function(){
 el("soldCheckAllBtn").addEventListener("click", loadSoldCheckAll);
 el("checkViewBtn").addEventListener("click", doCheckView);
 el("checkRunBtn").addEventListener("click", doCheckRun);
+el("rangeStartBtn").addEventListener("click", doRangeStart);
+el("rangeStopBtn").addEventListener("click", doRangeStop);
 el("checkCode").addEventListener("keydown", function(e){ if (e.key === "Enter") doCheckView(); });
 el("usersSearch").addEventListener("input", renderUsers);
 el("histFilterAll").addEventListener("click", function(){ setHistFilter("all"); });
