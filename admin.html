@@ -253,13 +253,14 @@
           </div>
           <p class="err" id="revErr" role="alert"></p>
           <div class="export-bar" aria-label="Xuất dữ liệu CSV">
-            <span class="export-label">Xuất CSV</span>
-            <button class="btn btn-secondary btn-sm" type="button" data-export="sold">Đơn đã bán</button>
-            <button class="btn btn-secondary btn-sm" type="button" data-export="revenue">Doanh thu theo tháng</button>
-            <button class="btn btn-secondary btn-sm" type="button" data-export="users">Người dùng</button>
-            <button class="btn btn-secondary btn-sm" type="button" data-export="stock">Tổng hợp kho</button>
-            <button class="btn btn-secondary btn-sm" type="button" data-export="manual">Đơn thủ công</button>
+            <span class="export-label">Báo cáo CSV:</span>
+            <button class="btn btn-secondary btn-sm" type="button" data-export="sold" title="CSV: mã acc, người mua, giá, thời gian bán">Xuất CSV đơn đã bán</button>
+            <button class="btn btn-primary" type="button" data-export="revenue" title="Báo cáo doanh thu theo tháng: web + thủ công, tổng, số đơn">📊 Xuất báo cáo doanh thu (CSV)</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-export="users" title="CSV: tài khoản, vai trò, số dư">Xuất CSV người dùng &amp; số dư</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-export="stock" title="CSV tổng hợp số acc theo loại, không phải báo cáo doanh thu">Xuất CSV tổng hợp kho</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-export="manual" title="CSV: đơn thủ công theo trạng thái">Xuất CSV đơn thủ công</button>
           </div>
+          <p class="note">Báo cáo doanh thu là nút xanh “Xuất báo cáo doanh thu (CSV)” — doanh thu theo tháng (web + thủ công). Các nút còn lại là báo cáo phụ.</p>
           <h3 class="rev-subhead">Doanh thu 6 tháng gần nhất</h3>
           <div class="rev-chart-wrap" id="revChart"></div>
           <div class="rev-extra-grid">
@@ -283,7 +284,7 @@
               <p class="sub">Tạo đơn bán ngoài web (khách nhắn trực tiếp). Acc sẽ được giữ khỏi kho khi tạo đơn; chỉ đơn “Hoàn thành” mới tính vào doanh thu.</p>
             </div>
             <div class="card-tools">
-              <button class="btn btn-secondary btn-sm" type="button" data-export="manual">Xuất CSV</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-export="manual" title="CSV: đơn thủ công theo trạng thái">Xuất CSV đơn thủ công</button>
             </div>
           </div>
           <form id="manualForm" novalidate>
@@ -338,7 +339,7 @@
               <p class="sub">Tìm trong kho thật của backend (không phải file công khai). Gõ mã acc, tên tướng hoặc skin. Bấm “Sửa” để đổi giá, “Xóa” để gỡ acc khỏi kho (acc đã bán không xóa được).</p>
             </div>
             <div class="card-tools">
-              <button class="btn btn-secondary btn-sm" type="button" data-export="stock">Xuất CSV kho</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-export="stock" title="CSV tổng hợp số acc theo loại — báo cáo doanh thu ở mục Doanh thu">Xuất CSV tổng hợp kho</button>
             </div>
           </div>
           <div class="search-row">
@@ -427,7 +428,7 @@
               <p class="sub">Danh sách mã acc đã bán qua web, mới nhất ở trên.</p>
             </div>
             <div class="card-tools">
-              <button class="btn btn-secondary btn-sm" type="button" data-export="sold">Xuất CSV</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-export="sold" title="CSV: mã acc, người mua, giá, thời gian bán">Xuất CSV đơn đã bán</button>
               <button class="btn btn-secondary btn-sm" id="soldCheckAllBtn" type="button">Tải trạng thái check</button>
               <button class="btn btn-secondary btn-sm" id="soldSortBtn" type="button" aria-pressed="false">Cũ nhất trước</button>
             </div>
@@ -534,7 +535,7 @@
             <div class="row-flex">
               <h3 class="mb-0">Tài khoản web</h3>
               <div class="card-tools">
-                <button class="btn btn-secondary" type="button" data-export="users">Xuất CSV</button>
+                <button class="btn btn-secondary" type="button" data-export="users" title="CSV: tài khoản, vai trò, số dư">Xuất CSV người dùng &amp; số dư</button>
                 <button class="btn btn-secondary" id="usersBtn" type="button">Tải danh sách</button>
               </div>
             </div>
