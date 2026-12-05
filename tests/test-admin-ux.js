@@ -333,6 +333,71 @@ function blobText(w, blob){
     d.querySelector("#searchOut").textContent.indexOf("LQ1222") !== -1,
     d.querySelector("#searchOut").textContent);
 
+  console.log("== e. nut hamburger 3 gach ==");
+  const css = fs.readFileSync(path.join(ADMIN_DIR, "admin.css"), "utf8");
+  const ham = d.querySelector("#sidebarBtn");
+  check("e1. nut co 3 gach, aria-controls/expanded, vung cham 44px",
+    ham.querySelectorAll(".ham-line").length === 3 &&
+    ham.getAttribute("aria-controls") === "sidebar" &&
+    ham.hasAttribute("aria-expanded") &&
+    css.indexOf(".icon-btn{") !== -1 && css.indexOf("width:44px;height:44px") !== -1 &&
+    css.indexOf(".hamburger-btn.is-open .ham-line:nth-child(1)") !== -1 &&
+    css.indexOf("rotate(45deg)") !== -1 && css.indexOf("rotate(-45deg)") !== -1);
+  /* jsdom mac dinh khong khop (max-width:1024px) -> che do desktop */
+  ham.click();
+  check("e2. desktop bam 1: sidebar thu gon, KHONG overlay che nut",
+    d.body.classList.contains("sidebar-collapsed") &&
+    !d.body.classList.contains("sidebar-open") &&
+    d.querySelector("#sidebarOverlay").classList.contains("hidden") &&
+    ham.getAttribute("aria-expanded") === "false" &&
+    ham.getAttribute("aria-label") === "Mở menu" &&
+    ham.classList.contains("is-collapsed"));
+  ham.click();
+  check("e3. desktop bam 2: mo lai sidebar, aria-expanded=true",
+    !d.body.classList.contains("sidebar-collapsed") &&
+    ham.getAttribute("aria-expanded") === "true" &&
+    ham.getAttribute("aria-label") === "Đóng menu");
+  d.querySelector('.nav-item[data-nav="sec-sold"]')
+    .dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }));
+  check("e4. desktop bam muc sidebar khong tu thu gon",
+    !d.body.classList.contains("sidebar-collapsed"));
+  let mobileFlag = true;
+  w.matchMedia = function(q){
+    return { matches: mobileFlag && q.indexOf("1024") !== -1, media: q,
+             addEventListener: function(){}, removeEventListener: function(){} };
+  };
+  w.dispatchEvent(new w.Event("resize"));
+  check("e5. chuyen sang mobile: drawer dong, aria-expanded=false",
+    !d.body.classList.contains("sidebar-open") &&
+    ham.getAttribute("aria-expanded") === "false");
+  ham.click();
+  check("e6. mobile bam 1: drawer mo + overlay + nut thanh X (is-open)",
+    d.body.classList.contains("sidebar-open") &&
+    !d.querySelector("#sidebarOverlay").classList.contains("hidden") &&
+    ham.classList.contains("is-open") &&
+    ham.getAttribute("aria-expanded") === "true");
+  ham.click();
+  check("e7. mobile bam nut X: drawer dong, overlay an",
+    !d.body.classList.contains("sidebar-open") &&
+    d.querySelector("#sidebarOverlay").classList.contains("hidden") &&
+    !ham.classList.contains("is-open"));
+  ham.click();
+  d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  check("e8. mobile Escape dong drawer",
+    !d.body.classList.contains("sidebar-open") &&
+    ham.getAttribute("aria-expanded") === "false");
+  ham.click();
+  d.querySelector("#sidebarOverlay").click();
+  check("e9. mobile bam overlay dong drawer",
+    !d.body.classList.contains("sidebar-open"));
+  mobileFlag = false;
+  w.dispatchEvent(new w.Event("resize"));
+  check("e10. ve desktop: trang thai sach, sidebar mo, khong overlay",
+    !d.body.classList.contains("sidebar-open") &&
+    !d.body.classList.contains("sidebar-collapsed") &&
+    d.querySelector("#sidebarOverlay").classList.contains("hidden") &&
+    ham.getAttribute("aria-expanded") === "true");
+
   console.log("\n==== KẾT QUẢ: " + pass + " PASS, " + fail + " FAIL ====");
   if (failures.length) console.log("FAILED: " + failures.join(" | "));
   process.exit(fail ? 1 : 0);

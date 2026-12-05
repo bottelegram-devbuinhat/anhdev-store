@@ -514,3 +514,33 @@ footer .container{padding-top:var(--space-5);padding-bottom:var(--space-5);color
 @media (max-width:900px){
   .rev-extra-grid{grid-template-columns:1fr}
 }
+
+/* ---------- Nut hamburger 3 gach ----------
+   Desktop: bam thu gon/mo sidebar (khong overlay). Mobile: mo drawer,
+   3 gach bien thanh X va nut van bam duoc (topbar noi tren drawer). */
+.main-wrap{transition:margin-left var(--dur-normal) var(--ease-out-expo)}
+.hamburger-btn{
+  flex-direction:column;gap:5px;color:var(--text-primary);
+  border-color:var(--border-strong);box-shadow:var(--shadow-card);
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+.hamburger-btn:hover{border-color:var(--accent-primary);color:var(--accent-primary)}
+.hamburger-btn:active{transform:scale(0.96)}
+.ham-line{
+  display:block;width:22px;height:3px;border-radius:9999px;background-color:currentColor;
+  transition:transform var(--dur-normal) var(--ease-out-expo),opacity var(--dur-fast) var(--ease-snappy),width var(--dur-normal) var(--ease-out-expo);
+}
+.hamburger-btn.is-open .ham-line:nth-child(1){transform:translateY(8px) rotate(45deg)}
+.hamburger-btn.is-open .ham-line:nth-child(2){opacity:0;transform:scaleX(0)}
+.hamburger-btn.is-open .ham-line:nth-child(3){transform:translateY(-8px) rotate(-45deg)}
+.hamburger-btn.is-collapsed .ham-line:nth-child(2){width:14px}
+.hamburger-btn.is-collapsed .ham-line:nth-child(3){width:18px}
+@media (min-width:1025px){
+  body.sidebar-collapsed .sidebar{transform:translateX(-100%)}
+  body.sidebar-collapsed .main-wrap{margin-left:0}
+  body.logged-out .main-wrap{margin-left:0}
+}
+@media (max-width:1024px){
+  body.sidebar-open .topbar{z-index:calc(var(--z-sidebar) + 10)}
+  .sidebar{padding-top:96px}
+}

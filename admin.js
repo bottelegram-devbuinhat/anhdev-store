@@ -234,7 +234,9 @@ function showLogin(){
   el("chip").classList.add("hidden");
   document.body.classList.add("logged-out");
   document.body.classList.remove("sidebar-open");
+  document.body.classList.remove("sidebar-collapsed");
   el("sidebarOverlay").classList.add("hidden");
+  syncSidebarBtn();
 }
 function showDash(){
   el("loginSec").classList.add("hidden");
@@ -2433,10 +2435,40 @@ function toggleTheme(){
     (!cur && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
   root.setAttribute("data-theme", dark ? "light" : "dark");
 }
-function setSidebar(open){
-  document.body.classList.toggle("sidebar-open", !!open);
-  el("sidebarOverlay").classList.toggle("hidden", !open);
+/* Hamburger: desktop thu gon/mo sidebar (tuyet doi khong overlay —
+   overlay desktop che nut, bam lan 2 khong an); mobile mo drawer +
+   overlay, nut bien thanh X. */
+function isMobileSidebar(){
+  return !!(window.matchMedia &&
+    window.matchMedia("(max-width: 1024px)").matches);
 }
+function sidebarVisible(){
+  return isMobileSidebar()
+    ? document.body.classList.contains("sidebar-open")
+    : !document.body.classList.contains("sidebar-collapsed");
+}
+function syncSidebarBtn(){
+  let b = el("sidebarBtn");
+  if (!b) return;
+  let open = sidebarVisible();
+  b.setAttribute("aria-expanded", open ? "true" : "false");
+  b.setAttribute("aria-label", open ? "Đóng menu" : "Mở menu");
+  b.classList.toggle("is-open", isMobileSidebar() && open);
+  b.classList.toggle("is-collapsed", !isMobileSidebar() && !open);
+}
+function setSidebar(open){
+  if (isMobileSidebar()) {
+    document.body.classList.remove("sidebar-collapsed");
+    document.body.classList.toggle("sidebar-open", !!open);
+    el("sidebarOverlay").classList.toggle("hidden", !open);
+  } else {
+    document.body.classList.remove("sidebar-open");
+    document.body.classList.toggle("sidebar-collapsed", !open);
+    el("sidebarOverlay").classList.add("hidden");
+  }
+  syncSidebarBtn();
+}
+function toggleSidebar(){ setSidebar(!sidebarVisible()); }
 /* Danh dau muc sidebar dang xem theo vi tri cuon. */
 function wireScrollspy(){
   let items = document.querySelectorAll(".nav-item[data-nav]");
@@ -2514,14 +2546,30 @@ el("previewVol").addEventListener("input", function(){
 })();
 
 el("themeBtn").addEventListener("click", toggleTheme);
-el("sidebarBtn").addEventListener("click", function(){
-  setSidebar(!document.body.classList.contains("sidebar-open"));
-});
+el("sidebarBtn").addEventListener("click", toggleSidebar);
 el("sidebarCloseBtn").addEventListener("click", function(){ setSidebar(false); });
 el("sidebarOverlay").addEventListener("click", function(){ setSidebar(false); });
+document.addEventListener("keydown", function(e){
+  if (e.key === "Escape" && isMobileSidebar() && sidebarVisible()) {
+    setSidebar(false);
+    el("sidebarBtn").focus();
+  }
+});
+/* Doi kich thuoc qua moc 1024px: don trang thai cua che do kia. */
+let sidebarWasMobile = isMobileSidebar();
+window.addEventListener("resize", function(){
+  let m = isMobileSidebar();
+  if (m === sidebarWasMobile) { syncSidebarBtn(); return; }
+  sidebarWasMobile = m;
+  document.body.classList.remove("sidebar-open");
+  document.body.classList.remove("sidebar-collapsed");
+  el("sidebarOverlay").classList.add("hidden");
+  syncSidebarBtn();
+});
+syncSidebarBtn();
 document.querySelectorAll(".nav-item[data-nav]").forEach(function(a){
   a.addEventListener("click", function(){
-    setSidebar(false);
+    if (isMobileSidebar()) setSidebar(false);
     expandSection(a.getAttribute("data-nav"));
   });
 });
@@ -2588,6 +2636,7 @@ checkSession();
    doCheckView/doCheckRun/pollCheck/fetchCheckProgress/renderCheckResult/gotoCheck = muc Check acc
      (GET /api/check/progress cong khai; POST /api/admin/shop/stock/:code/check-ban cho moi acc)
    toggleTheme/setSidebar/wireScrollspy = vo giao dien TailAdmin (theme trong phien, sidebar, scrollspy)
+   isMobileSidebar/sidebarVisible/syncSidebarBtn/toggleSidebar = hamburger (desktop thu gon khong overlay, mobile drawer + X, Escape dong)
    loadRevenue/renderRevenueChart/renderRecentOrders = muc Doanh thu (GET /api/admin/shop/revenue, bieu do SVG 6 thang)
    loadManual/renderManual/manualActions/doManualCreate/doManualTransition = don thu cong
      (GET/POST /api/admin/shop/manual-orders, PATCH .../:id {status}; gia trong = khong gui price, lay gia kho)
