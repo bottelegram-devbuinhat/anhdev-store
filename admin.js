@@ -335,6 +335,9 @@ async function loadSold(){
     let d = await api("/api/admin/shop/sold");
     el("statSold").textContent = fmt(d.count);
     soldCache = d.sold || [];
+    soldCache.forEach(function(x){
+      if (x.check_status) soldCheckMap[x.code] = x.check_status;
+    });
     soldLoaded = true;
     renderSold();
   } catch (e) {
@@ -388,13 +391,14 @@ function renderSold(){
     return [
       { e: codeCell(x.code), c: "code" },
       { t: x.username || "—" },
+      { t: x.price != null ? fmt(x.price) + "đ" : "—", c: "mono" },
       { t: fmtTime(x.sold_at), c: "mono" },
       { e: checkBadge(st) },
       { e: chk, c: "act" }
     ];
   });
   o.appendChild(tbl(
-    [{ t: "Mã acc" }, { t: "Người mua" }, { t: "Thời gian bán" }, { t: "Trạng thái check" }, { t: "" }],
+    [{ t: "Mã acc" }, { t: "Người mua" }, { t: "Giá" }, { t: "Thời gian bán" }, { t: "Trạng thái check" }, { t: "" }],
     r
   ));
 }
@@ -1298,14 +1302,14 @@ async function saveSellerFee(){
 
 
 /* ---------- Check acc (check ban) ----------
-   Backend hien co 2 endpoint:
+   Backend co 2 endpoint:
    - GET /api/check/progress?code= (cong khai): doc tien do/ket qua
-     check gan nhat cua bat ky ma acc da ban nao; 404 no_check =
-     chua tung check, 404 not_found = khong co don (acc con trong kho).
-   - POST /api/shop/orders/<code>/check-ban: chay check moi, CHI cho
-     don do chinh tai khoan dang nhap mua (owner-only, 5 lan/gio).
-   Khong co endpoint admin de check acc trong kho / don cua khach —
-   UI bao ro gioi han nay thay vi gia lap ket qua. */
+     check gan nhat cua bat ky ma acc nao; 404 no_check = chua tung
+     check, 404 not_found = khong co don/check nao cho ma nay.
+   - POST /api/admin/shop/stock/<code>/check-ban (JWT admin): chay
+     check moi cho BAT KY acc nao trong kho (con ban hay da ban),
+     toi da 5 lan/gio. Acc con trong kho ma bi ban se bi khoa khoi
+     kho; acc da ban chi xem ket qua, khong hoan tien. */
 
 function checkStepText(step){
   if (step === "connect_proxy") return "Kết nối proxy";
@@ -1423,9 +1427,9 @@ async function doCheckView(){
     if (e.status === 404) {
       /* Phan biet no_check / not_found qua ma loi backend tra ve. */
       if (e.code === "no_check") {
-        renderCheckResult(code, "no_check", "Acc đã bán nhưng chưa từng được check. Acc info tự check khi mua; acc random khách bấm check trong đơn của họ.");
+        renderCheckResult(code, "no_check", "Acc này chưa từng được check. Bấm “Kiểm tra ngay” để check.");
       } else {
-        renderCheckResult(code, "not_found", "Không có đơn bán nào cho mã này (acc còn trong kho hoặc mã sai). Backend chưa hỗ trợ check acc trong kho.");
+        renderCheckResult(code, "not_found", "Chưa có kết quả check nào cho mã này. Bấm “Kiểm tra ngay” để check acc trong kho hoặc đã bán.");
       }
     } else {
       err("checkErr", "Không đọc được kết quả check: " + e.message);
@@ -1433,30 +1437,30 @@ async function doCheckView(){
   } finally { lock(b, false); }
 }
 
-/* Chay check moi: chi don cua chinh admin. Loi 404 = khong phai don
-   cua admin (hoac acc chua ban) — bao ro, khong gia lap. */
+/* Chay check moi qua endpoint admin: bat ky acc nao trong kho.
+   Loi 404 = ma khong ton tai trong kho — bao ro, khong gia lap. */
 async function doCheckRun(){
   let code = readCheckCode();
   if (!code) return;
   let b = el("checkRunBtn");
   lock(b, true);
   try {
-    await api("/api/shop/orders/" + encodeURIComponent(code) + "/check-ban", { method: "POST", body: {} });
+    await api("/api/admin/shop/stock/" + encodeURIComponent(code) + "/check-ban", { method: "POST", body: {} });
     clr(el("checkOut"));
     toast("Đang check acc " + code + "…");
     pollCheck(code);
   } catch (e) {
     hideCheckProgress();
     if (e.status === 404) {
-      err("checkErr", "Không check được: backend chỉ cho check đơn do chính tài khoản admin này mua. Acc trong kho hoặc đơn của khách khác chưa có endpoint admin để check.");
+      err("checkErr", "Không tìm thấy acc " + code + " trong kho. Kiểm tra lại mã acc.");
     } else if (e.status === 409 && e.code === "check_in_progress") {
       clr(el("checkOut"));
       toast("Acc " + code + " đang được check, đang theo dõi tiến độ…");
       pollCheck(code);
     } else if (e.status === 409) {
-      err("checkErr", "Đơn này đã hoàn tiền (refunded), không check lại được.");
+      err("checkErr", "Acc này đang ở trạng thái không check được (" + (e.code || "409") + ").");
     } else if (e.status === 429) {
-      err("checkErr", "Đã chạm giới hạn check tay 5 lần/giờ. Thử lại sau.");
+      err("checkErr", "Đã chạm giới hạn check 5 lần/giờ. Thử lại sau.");
     } else if (e.status === 503) {
       err("checkErr", "Tính năng check đang tắt ở backend (thiếu cấu hình checker).");
     } else {
@@ -1644,5 +1648,5 @@ checkSession();
    renderSold/loadSoldCheckAll = ve bang don da ban (loc/sap xep) + tai trang thai check toan bo don
    histCache/histLoaded/histFilter/renderLoginHistory/setHistFilter = cache + loc ket qua lich su dang nhap
    doCheckView/doCheckRun/pollCheck/fetchCheckProgress/renderCheckResult/gotoCheck = muc Check acc
-     (GET /api/check/progress cong khai; POST /api/shop/orders/:code/check-ban chi don cua chinh admin)
+     (GET /api/check/progress cong khai; POST /api/admin/shop/stock/:code/check-ban cho moi acc)
    toggleTheme/setSidebar/wireScrollspy = vo giao dien TailAdmin (theme trong phien, sidebar, scrollspy) */

@@ -38,9 +38,9 @@ const adminHtmlSrc = html;
 
 /* ---------- fake backend -------------------------------------------------- */
 let sold = [
-  { code: "LQ9001", sold_at: "2026-12-03 05:00:00", username: "fakebuyer8" },
-  { code: "LQ9002", sold_at: "2026-12-03 06:00:00", username: null },
-  { code: "LQ9003", sold_at: "2026-12-03 07:00:00", username: "fakebuyer8" }
+  { code: "LQ9001", sold_at: "2026-12-03 05:00:00", username: "fakebuyer8", price: 18000, check_status: "clean" },
+  { code: "LQ9002", sold_at: "2026-12-03 06:00:00", username: null, price: 3000, check_status: null },
+  { code: "LQ9003", sold_at: "2026-12-03 07:00:00", username: "fakebuyer8", price: 32000, check_status: "skipped" }
 ];
 let hist = [
   { username: "fakeuser8", ip: "192.0.2.20", device: "Chrome 120 · Windows 10",
@@ -76,15 +76,15 @@ function fakeFetch(url, opts){
   if (u.indexOf("/api/music/list") !== -1)
     return Promise.resolve(makeResp(200, { ok: true, songs: [] }));
   /* Check acc: POST chay check moi */
-  let mRun = u.match(/\/api\/shop\/orders\/([^/]+)\/check-ban/);
+  let mRun = u.match(/\/api\/admin\/shop\/stock\/([^/]+)\/check-ban/);
   if (mRun && (opts.method || "GET") === "POST") {
     const code = decodeURIComponent(mRun[1]);
-    if (code === "LQ9003") {
+    if (code === "LQ9003" || code === "LQ9001") {
       progressPolls[code] = 0;
       return Promise.resolve(makeResp(202, { ok: true, code: code, check_status: "pending" }));
     }
-    return Promise.resolve(makeResp(404, { ok: false, error: "order_not_found",
-      message: "Khong tim thay don hang nay." }));
+    return Promise.resolve(makeResp(404, { ok: false, error: "account_not_found",
+      message: "Khong tim thay acc nay trong kho." }));
   }
   /* Check acc: GET tien do/ket qua */
   if (u.indexOf("/api/check/progress") !== -1) {
@@ -180,9 +180,9 @@ function rows(d, outId){
   d.querySelector("#checkCode").value = "LQ9999";
   d.querySelector("#checkViewBtn").click();
   await sleep(300);
-  check("d1. hien badge Chua co don + ghi chu chua ho tro check acc trong kho",
+  check("d1. hien badge Chua co don + ghi chu bam Kiem tra ngay",
     d.querySelector("#checkOut").textContent.indexOf("Chưa có đơn") !== -1 &&
-    d.querySelector("#checkOut").textContent.indexOf("chưa hỗ trợ check acc trong kho") !== -1,
+    d.querySelector("#checkOut").textContent.indexOf("Kiểm tra ngay") !== -1,
     d.querySelector("#checkOut").textContent);
 
   console.log("== e. Kiem tra ngay don cua admin -> poll -> banned ==");
@@ -190,9 +190,9 @@ function rows(d, outId){
   d.querySelector("#checkCode").value = "LQ9003";
   d.querySelector("#checkRunBtn").click();
   await sleep(1600);
-  check("e1. da POST /api/shop/orders/LQ9003/check-ban",
+  check("e1. da POST /api/admin/shop/stock/LQ9003/check-ban",
     calls.some(function(c){
-      return c.method === "POST" && c.url.indexOf("/api/shop/orders/LQ9003/check-ban") !== -1;
+      return c.method === "POST" && c.url.indexOf("/api/admin/shop/stock/LQ9003/check-ban") !== -1;
     }), JSON.stringify(calls));
   check("e2. poll progress toi khi done, hien badge Bi ban",
     d.querySelector("#checkOut").textContent.indexOf("Bị ban") !== -1,
@@ -203,13 +203,25 @@ function rows(d, outId){
   check("e4. thanh tien do an sau khi xong",
     d.querySelector("#checkProgressWrap").classList.contains("hidden"));
 
-  console.log("== f. Kiem tra ngay ma khong phai don cua admin ==");
-  d.querySelector("#checkCode").value = "LQ9001";
+  console.log("== f. Kiem tra ngay ma khong ton tai trong kho ==");
+  d.querySelector("#checkCode").value = "LQ9999";
   d.querySelector("#checkRunBtn").click();
   await sleep(300);
-  check("f1. bao ro chi check duoc don cua chinh admin, khong gia lap ket qua",
-    d.querySelector("#checkErr").textContent.indexOf("chỉ cho check đơn do chính tài khoản admin") !== -1,
+  check("f1. bao ro khong tim thay acc trong kho, khong gia lap ket qua",
+    d.querySelector("#checkErr").textContent.indexOf("Không tìm thấy acc LQ9999 trong kho") !== -1,
     d.querySelector("#checkErr").textContent);
+  check("f2. cot Gia hien dung dinh dang VND (32.000d dong LQ9003)",
+    rows(d, "soldOut").some(function(tr){
+      return tr.textContent.indexOf("LQ9003") !== -1 &&
+             tr.textContent.indexOf("32.000đ") !== -1;
+    }),
+    rows(d, "soldOut").map(function(tr){ return tr.textContent; }).join(" // "));
+  check("f3. badge check lay san tu check_status cua API (LQ9001 Khong ban)",
+    rows(d, "soldOut").some(function(tr){
+      return tr.textContent.indexOf("LQ9001") !== -1 &&
+             tr.textContent.indexOf("Không ban") !== -1;
+    }),
+    rows(d, "soldOut").map(function(tr){ return tr.textContent; }).join(" // "));
 
   console.log("== g. Bang don da ban: loc, sap xep, tai trang thai check ==");
   d.querySelector("#soldSearch").value = "fakebuyer8";
