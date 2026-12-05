@@ -39,6 +39,14 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
         <span>Tổng quan</span>
       </a>
+      <a class="nav-item" href="#sec-revenue" data-nav="sec-revenue">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-6M13 17V7M18 17v-9"/></svg>
+        <span>Doanh thu</span>
+      </a>
+      <a class="nav-item" href="#sec-manual" data-nav="sec-manual">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4a3 3 0 0 1 6 0"/><path d="M9 11h6M9 15h4"/></svg>
+        <span>Đơn thủ công</span>
+      </a>
       <a class="nav-item" href="#sec-stock" data-nav="sec-stock">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         <span>Tìm kho acc</span>
@@ -94,8 +102,9 @@
       </button>
       <form class="top-search" id="globalSearchForm" role="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="globalSearch" type="text" placeholder="Tìm acc trong kho… (mã, tướng, skin)" autocomplete="off" aria-label="Tìm acc trong kho">
+        <input id="globalSearch" type="text" placeholder="Tìm chức năng hoặc acc… (phí gian hàng, LQ1222)" autocomplete="off" aria-label="Tìm chức năng hoặc acc trong kho" aria-expanded="false" aria-controls="globalSearchResults">
         <kbd>Enter</kbd>
+        <div class="gs-results hidden" id="globalSearchResults" role="listbox" aria-label="Kết quả tìm chức năng"></div>
       </form>
       <div class="topbar-actions">
         <button class="icon-btn" id="themeBtn" type="button" aria-label="Đổi giao diện sáng/tối" title="Sáng / tối">
@@ -181,11 +190,153 @@
           </div>
         </div>
 
+        <section class="card section-gap rev-sec" id="sec-revenue">
+          <div class="card-head">
+            <div>
+              <h3>Doanh thu</h3>
+              <p class="sub">Doanh thu từ đơn web và đơn thủ công đã hoàn thành, biểu đồ 6 tháng gần nhất và các đơn mới nhất.</p>
+            </div>
+            <div class="rev-quick" aria-label="Truy cập nhanh">
+              <a class="rev-quick-link" href="#sec-manual">Đơn thủ công</a>
+              <a class="rev-quick-link" href="#sec-sold">Đơn đã bán</a>
+              <a class="rev-quick-link" href="#sec-check">Check acc</a>
+              <a class="rev-quick-link" href="#sec-stock">Kho acc</a>
+            </div>
+          </div>
+          <div class="maint-bar">
+            <div class="maint-text">
+              <p class="maint-title">Chế độ bảo trì shop</p>
+              <p class="note">Bật bảo trì thì khách không mua được trên web cho tới khi tắt.</p>
+            </div>
+            <span class="badge badge-gray" id="maintenanceStatus">Đang kiểm tra…</span>
+            <label class="maint-switch">
+              <input type="checkbox" id="maintenanceToggle" aria-label="Bật/tắt chế độ bảo trì shop">
+              <span class="maint-track" aria-hidden="true"></span>
+              <span class="maint-switch-label">Bảo trì</span>
+            </label>
+          </div>
+          <div class="rev-kpi-grid">
+            <div class="rev-kpi">
+              <span class="rev-kpi-icon rev-grad-1">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-6M13 17V7M18 17v-9"/></svg>
+              </span>
+              <p class="stat-label">Doanh thu hoàn thành</p>
+              <p class="rev-kpi-num" id="revTotal">—</p>
+              <p class="note" id="revTotalNote">Web — · Thủ công —</p>
+            </div>
+            <div class="rev-kpi">
+              <span class="rev-kpi-icon rev-grad-2">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              </span>
+              <p class="stat-label">Đơn chờ xử lý</p>
+              <p class="rev-kpi-num" id="revOpen">—</p>
+              <p class="note" id="revOpenNote">Chờ xử lý — · Đã trả —</p>
+            </div>
+            <div class="rev-kpi">
+              <span class="rev-kpi-icon rev-grad-3">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+              </span>
+              <p class="stat-label">Tổng đơn hoàn thành</p>
+              <p class="rev-kpi-num" id="revOrders">—</p>
+              <p class="note" id="revOrdersNote">Web — · Thủ công —</p>
+            </div>
+            <div class="rev-kpi">
+              <span class="rev-kpi-icon rev-grad-4">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M12 22V12"/><path d="M3 7l9 5 9-5"/></svg>
+              </span>
+              <p class="stat-label">Kho còn</p>
+              <p class="rev-kpi-num" id="revStock">—</p>
+              <p class="note" id="revStockNote">Đang giữ — · Đã bán —</p>
+            </div>
+          </div>
+          <p class="err" id="revErr" role="alert"></p>
+          <div class="export-bar" aria-label="Xuất dữ liệu CSV">
+            <span class="export-label">Xuất CSV</span>
+            <button class="btn btn-secondary btn-sm" type="button" data-export="sold">Đơn đã bán</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-export="revenue">Doanh thu theo tháng</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-export="users">Người dùng</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-export="stock">Tổng hợp kho</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-export="manual">Đơn thủ công</button>
+          </div>
+          <h3 class="rev-subhead">Doanh thu 6 tháng gần nhất</h3>
+          <div class="rev-chart-wrap" id="revChart"></div>
+          <div class="rev-extra-grid">
+            <div class="rev-extra-panel">
+              <h3 class="rev-subhead">Đơn theo ngày (14 ngày)</h3>
+              <div class="rev-chart-wrap" id="revOrdersChart"></div>
+            </div>
+            <div class="rev-extra-panel">
+              <h3 class="rev-subhead">Kho theo loại acc</h3>
+              <div class="rev-chart-wrap rev-stock-wrap" id="revStockChart"></div>
+            </div>
+          </div>
+          <h3 class="rev-subhead">Đơn mới nhất</h3>
+          <div id="revRecent"></div>
+        </section>
+
+        <section class="card section-gap man-sec" id="sec-manual">
+          <div class="card-head">
+            <div>
+              <h3>Đơn thủ công</h3>
+              <p class="sub">Tạo đơn bán ngoài web (khách nhắn trực tiếp). Acc sẽ được giữ khỏi kho khi tạo đơn; chỉ đơn “Hoàn thành” mới tính vào doanh thu.</p>
+            </div>
+            <div class="card-tools">
+              <button class="btn btn-secondary btn-sm" type="button" data-export="manual">Xuất CSV</button>
+            </div>
+          </div>
+          <form id="manualForm" novalidate>
+            <div class="man-form-grid">
+              <div class="field">
+                <label for="manualCode">Mã acc</label>
+                <input class="input mono" id="manualCode" type="text" placeholder="Ví dụ: LQ1222" autocomplete="off" required>
+              </div>
+              <div class="field">
+                <label for="manualBuyer">Tên khách</label>
+                <input class="input" id="manualBuyer" type="text" placeholder="Tên khách mua" autocomplete="off" required>
+              </div>
+              <div class="field">
+                <label for="manualContact">Liên hệ</label>
+                <input class="input" id="manualContact" type="text" placeholder="Telegram / Zalo / SĐT" autocomplete="off" required>
+              </div>
+              <div class="field">
+                <label for="manualPrice">Giá (đ)</label>
+                <input class="input mono" id="manualPrice" type="number" min="0" step="1" placeholder="Để trống = giá kho" autocomplete="off">
+              </div>
+              <div class="field man-note-field">
+                <label for="manualNote">Ghi chú</label>
+                <input class="input" id="manualNote" type="text" placeholder="Ghi chú thêm (không bắt buộc)" autocomplete="off">
+              </div>
+              <div class="field man-submit-field">
+                <button class="btn btn-primary w-full" id="manualCreateBtn" type="submit">Tạo đơn thủ công</button>
+              </div>
+            </div>
+            <p class="err" id="manualErr" role="alert"></p>
+          </form>
+          <div class="man-filter-row">
+            <div class="field">
+              <label for="manualFilter">Lọc theo trạng thái</label>
+              <select class="input" id="manualFilter">
+                <option value="">Tất cả</option>
+                <option value="pending">Chờ xử lý</option>
+                <option value="paid">Đã trả</option>
+                <option value="completed">Hoàn thành</option>
+                <option value="cancelled">Đã hủy</option>
+                <option value="refunded">Hoàn tiền</option>
+              </select>
+            </div>
+            <p class="note" id="manualCount"></p>
+          </div>
+          <div id="manualOut" class="out-block"></div>
+        </section>
+
         <section class="card section-gap" id="sec-stock">
           <div class="card-head">
             <div>
               <h3>Tìm tài khoản Random</h3>
               <p class="sub">Tìm trong kho thật của backend (không phải file công khai). Gõ mã acc, tên tướng hoặc skin. Bấm “Sửa” để đổi giá, “Xóa” để gỡ acc khỏi kho (acc đã bán không xóa được).</p>
+            </div>
+            <div class="card-tools">
+              <button class="btn btn-secondary btn-sm" type="button" data-export="stock">Xuất CSV kho</button>
             </div>
           </div>
           <div class="search-row">
@@ -274,6 +425,7 @@
               <p class="sub">Danh sách mã acc đã bán qua web, mới nhất ở trên.</p>
             </div>
             <div class="card-tools">
+              <button class="btn btn-secondary btn-sm" type="button" data-export="sold">Xuất CSV</button>
               <button class="btn btn-secondary btn-sm" id="soldCheckAllBtn" type="button">Tải trạng thái check</button>
               <button class="btn btn-secondary btn-sm" id="soldSortBtn" type="button" aria-pressed="false">Cũ nhất trước</button>
             </div>
@@ -379,7 +531,10 @@
           <div class="divider">
             <div class="row-flex">
               <h3 class="mb-0">Tài khoản web</h3>
-              <button class="btn btn-secondary" id="usersBtn" type="button">Tải danh sách</button>
+              <div class="card-tools">
+                <button class="btn btn-secondary" type="button" data-export="users">Xuất CSV</button>
+                <button class="btn btn-secondary" id="usersBtn" type="button">Tải danh sách</button>
+              </div>
             </div>
             <div class="search-row">
               <div class="field">

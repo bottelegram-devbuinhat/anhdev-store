@@ -318,10 +318,10 @@ async function loadDash(){
   } catch (e) {
     setHealth(false, 0, e.message);
   }
-  try {
-    let d = await api("/api/admin/random-index?limit=1");
-    el("statStock").textContent = fmt(d.total);
-  } catch (e) { el("statStock").textContent = "—"; }
+  loadStockStat();
+  loadRevenue();
+  loadManual();
+  loadMaintenance();
   loadSold();
   loadLoginHistory();
   loadMusic();
@@ -434,6 +434,341 @@ async function loadSoldCheckAll(){
   } finally { lock(b, false); }
 }
 
+/* ---------- Doanh thu + Đơn thủ công ----------
+   - GET /api/admin/shop/revenue: KPI, biểu đồ 6 tháng, đơn mới nhất.
+   - GET/POST /api/admin/shop/manual-orders, PATCH .../<id> {status}.
+   Trạng thái: pending (Chờ xử lý) -> paid (Đã trả) -> completed
+   (Hoàn thành); hủy được từ pending/paid; hoàn tiền từ paid/completed. */
+
+async function loadStockStat(){
+  try {
+    let d = await api("/api/admin/random-index?limit=1");
+    el("statStock").textContent = fmt(d.total);
+  } catch (e) { el("statStock").textContent = "—"; }
+}
+
+/* Dịch mã lỗi backend sang tiếng Việt rõ ràng; không có trong bảng thì
+   dùng nguyên message backend trả về (api() đã lấy message || error). */
+function manualErrText(e){
+  let map = {
+    account_not_found: "Không tìm thấy acc này trong kho. Kiểm tra lại mã acc.",
+    not_found: "Không tìm thấy đơn/acc này.",
+    order_not_found: "Không tìm thấy đơn thủ công này. Tải lại danh sách rồi thử lại.",
+    account_sold: "Acc này đã bán rồi, không tạo đơn thủ công được.",
+    already_sold: "Acc này đã bán rồi, không tạo đơn thủ công được.",
+    account_held: "Acc này đang được giữ bởi một đơn khác.",
+    already_held: "Acc này đang được giữ bởi một đơn khác.",
+    invalid_transition: "Không chuyển được sang trạng thái này từ trạng thái hiện tại.",
+    invalid_status: "Trạng thái không hợp lệ.",
+    missing_fields: "Thiếu thông tin bắt buộc (mã acc, tên khách, liên hệ).",
+    invalid_price: "Giá không hợp lệ (số nguyên >= 0, hoặc để trống để lấy giá kho)."
+  };
+  if (e && e.code && map[e.code]) return map[e.code];
+  return (e && e.message) || "Có lỗi xảy ra, thử lại sau.";
+}
+
+function manualStatusBadge(st){
+  if (st === "pending") return badge("Chờ xử lý", "warning");
+  if (st === "paid") return badge("Đã trả", "info");
+  if (st === "completed") return badge("Hoàn thành", "success");
+  if (st === "cancelled") return badge("Đã hủy", "gray");
+  if (st === "refunded") return badge("Hoàn tiền", "danger");
+  if (st === "sold") return badge("Đã bán", "success");
+  return badge(st || "—", "gray");
+}
+function sourceBadge(src){
+  if (src === "manual") return badge("Thủ công", "violet");
+  return badge("Web", "brand");
+}
+
+async function loadRevenue(){
+  err("revErr", "");
+  try {
+    let d = await api("/api/admin/shop/revenue");
+    let t = d.totals || {};
+    el("revTotal").textContent = fmt(t.revenue_completed || 0) + "đ";
+    el("revTotalNote").textContent = "Web " + fmt(t.web_revenue || 0) + "đ · Thủ công " + fmt(t.manual_revenue || 0) + "đ";
+    let open = t.manual_open_count != null ? t.manual_open_count
+      : (Number(t.manual_pending_count) || 0) + (Number(t.manual_paid_count) || 0);
+    el("revOpen").textContent = fmt(open);
+    el("revOpenNote").textContent = "Chờ xử lý " + fmt(t.manual_pending_count || 0) + " · Đã trả " + fmt(t.manual_paid_count || 0);
+    el("revOrders").textContent = fmt(t.orders_completed || 0);
+    el("revOrdersNote").textContent = "Web " + fmt(t.web_orders_completed || 0) + " · Thủ công " + fmt(t.manual_orders_completed || 0);
+    el("revStock").textContent = fmt(t.stock_available || 0);
+    el("revStockNote").textContent = "Đang giữ " + fmt(t.stock_held || 0) + " · Đã bán " + fmt(t.stock_sold || 0);
+    revenueCache = {
+      totals: t,
+      months: Array.isArray(d.months) ? d.months : [],
+      recent_orders: Array.isArray(d.recent_orders) ? d.recent_orders : [],
+      stock_by_kind: (d.stock_by_kind && typeof d.stock_by_kind === "object") ? d.stock_by_kind : {},
+      orders_by_day: Array.isArray(d.orders_by_day) ? d.orders_by_day : []
+    };
+    revenueLoaded = true;
+    renderRevenueChart(revenueCache.months);
+    renderOrdersChart(revenueCache.orders_by_day);
+    renderStockChart(revenueCache.stock_by_kind);
+    renderRecentOrders(revenueCache.recent_orders);
+    return d;
+  } catch (e) {
+    err("revErr", "Không tải được doanh thu: " + manualErrText(e));
+    return null;
+  }
+}
+
+/* Biểu đồ cột 6 tháng dựng bằng SVG DOM (createElementNS + textContent),
+   cột gradient violet -> cyan. Tháng doanh thu 0 vẫn vẽ cột stub 2px để
+   đủ 6 cột; toàn bộ 0 thì không chia cho 0. */
+function renderRevenueChart(months){
+  let wrap = el("revChart");
+  clr(wrap);
+  let NS = "http://www.w3.org/2000/svg";
+  function svgEl(tag, attrs, text){
+    let n = document.createElementNS(NS, tag);
+    for (let k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  let W = 720, H = 300, base = 252, top = 36;
+  let svg = svgEl("svg", { "class": "rev-chart", viewBox: "0 0 " + W + " " + H, role: "img" });
+  let total = months.reduce(function(s, m){ return s + (Number(m.revenue) || 0); }, 0);
+  svg.appendChild(svgEl("title", {}, "Biểu đồ doanh thu 6 tháng gần nhất"));
+  svg.appendChild(svgEl("desc", {}, months.length
+    ? "Tổng doanh thu 6 tháng: " + fmt(total) + "đ. " + months.map(function(m){
+        return (m.label || m.month || "") + ": " + fmt(m.revenue || 0) + "đ, " + fmt(m.orders || 0) + " đơn";
+      }).join(". ") + "."
+    : "Chưa có dữ liệu doanh thu theo tháng."));
+  let defs = svgEl("defs", {});
+  let grad = svgEl("linearGradient", { id: "revGrad", x1: "0", y1: "0", x2: "0", y2: "1" });
+  grad.appendChild(svgEl("stop", { offset: "0%", "stop-color": "#8B5CF6" }));
+  grad.appendChild(svgEl("stop", { offset: "100%", "stop-color": "#22D3EE" }));
+  defs.appendChild(grad);
+  svg.appendChild(defs);
+  svg.appendChild(svgEl("line", { "class": "rev-axis", x1: "12", y1: String(base), x2: String(W - 12), y2: String(base) }));
+  let max = months.reduce(function(s, m){ return Math.max(s, Number(m.revenue) || 0); }, 0);
+  let slot = months.length ? (W - 24) / months.length : W - 24;
+  let bw = Math.min(72, slot * 0.58);
+  months.forEach(function(m, i){
+    let v = Number(m.revenue) || 0;
+    let h = max > 0 ? Math.max(2, Math.round((base - top) * v / max)) : 2;
+    let x = 12 + slot * i + (slot - bw) / 2;
+    let cx = 12 + slot * i + slot / 2;
+    let bar = svgEl("rect", {
+      "class": "rev-bar", x: String(Math.round(x)), y: String(base - h),
+      width: String(Math.round(bw)), height: String(h), rx: "6", fill: "url(#revGrad)"
+    });
+    bar.appendChild(svgEl("title", {}, (m.label || m.month || "") + ": " + fmt(v) + "đ · " + fmt(m.orders || 0) + " đơn"));
+    svg.appendChild(bar);
+    svg.appendChild(svgEl("text", {
+      "class": "rev-val", x: String(Math.round(cx)), y: String(base - h - 8), "text-anchor": "middle"
+    }, fmt(v) + "đ"));
+    svg.appendChild(svgEl("text", {
+      "class": "rev-month", x: String(Math.round(cx)), y: String(base + 24), "text-anchor": "middle"
+    }, m.label || m.month || ""));
+  });
+  if (!months.length) {
+    svg.appendChild(svgEl("text", {
+      "class": "rev-month", x: String(W / 2), y: String(H / 2), "text-anchor": "middle"
+    }, "Chưa có dữ liệu doanh thu."));
+  }
+  wrap.appendChild(svg);
+}
+
+function renderRecentOrders(list){
+  let o = el("revRecent");
+  clr(o);
+  if (!list.length) {
+    o.appendChild(emptyBox("Chưa có đơn nào gần đây.", [
+      ["path", { d: "M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" }],
+      ["path", { d: "M3 6h18" }]
+    ]));
+    return;
+  }
+  let r = list.map(function(x){
+    return [
+      { e: codeCell(x.code || "—"), c: "code" },
+      { t: x.buyer || "—" },
+      { t: x.price != null ? fmt(x.price) + "đ" : "—", c: "num mono" },
+      { t: fmtTime(x.sold_at), c: "mono" },
+      { e: sourceBadge(x.source) },
+      { e: manualStatusBadge(x.status) }
+    ];
+  });
+  o.appendChild(tbl(
+    [{ t: "Mã acc" }, { t: "Khách" }, { t: "Giá", c: "num" }, { t: "Thời gian" }, { t: "Nguồn" }, { t: "Trạng thái" }],
+    r
+  ));
+}
+
+async function loadManual(){
+  let st = el("manualFilter").value;
+  let o = el("manualOut");
+  try {
+    let d = await api("/api/admin/shop/manual-orders" + (st ? "?status=" + encodeURIComponent(st) : ""));
+    if (!st) {
+      manualCacheAll = Array.isArray(d.orders) ? d.orders : [];
+      manualLoadedAll = true;
+    }
+    renderManual(Array.isArray(d.orders) ? d.orders : [], d.count);
+  } catch (e) {
+    clr(o);
+    el("manualCount").textContent = "";
+    o.appendChild(ce("p", "err", "Không tải được đơn thủ công: " + manualErrText(e)));
+  }
+}
+
+/* Nút hành động theo trạng thái, đúng bảng chuyển trạng thái của backend. */
+function manualActions(x){
+  let defs = [];
+  if (x.status === "pending") defs = [["paid", "Đã trả", "btn-primary"], ["cancelled", "Hủy", "btn-danger"]];
+  else if (x.status === "paid") defs = [["completed", "Hoàn thành", "btn-primary"], ["cancelled", "Hủy", "btn-danger"], ["refunded", "Hoàn tiền", "btn-secondary"]];
+  else if (x.status === "completed") defs = [["refunded", "Hoàn tiền", "btn-secondary"]];
+  if (!defs.length) return ce("span", "note", "—");
+  let w = ce("span", "man-actions");
+  defs.forEach(function(z){
+    let b = ce("button", "btn " + z[2] + " btn-sm", z[1]);
+    b.type = "button";
+    b.setAttribute("data-manual-action", z[0]);
+    b.addEventListener("click", function(){ doManualTransition(x, z[0], b); });
+    w.appendChild(b);
+  });
+  return w;
+}
+
+function renderManual(list, count){
+  let o = el("manualOut");
+  clr(o);
+  el("manualCount").textContent = "Có " + fmt(count != null ? count : list.length) + " đơn thủ công" +
+    (el("manualFilter").value ? " ở trạng thái này." : ".");
+  if (!list.length) {
+    o.appendChild(emptyBox("Chưa có đơn thủ công nào.", [
+      ["rect", { x: "5", y: "4", width: "14", height: "17", rx: "2" }],
+      ["path", { d: "M9 11h6M9 15h4" }]
+    ]));
+    return;
+  }
+  let r = list.map(function(x){
+    let buyer = ce("span");
+    buyer.appendChild(document.createTextNode(x.buyer_name || "—"));
+    if (x.note) {
+      buyer.appendChild(ce("br"));
+      buyer.appendChild(ce("span", "note", x.note));
+    }
+    return [
+      { e: codeCell(x.code || "—"), c: "code" },
+      { e: buyer },
+      { t: x.contact || "—" },
+      { t: x.price != null ? fmt(x.price) + "đ" : "—", c: "num mono" },
+      { e: manualStatusBadge(x.status) },
+      { t: fmtTime(x.created_at), c: "mono" },
+      { e: manualActions(x), c: "act" }
+    ];
+  });
+  o.appendChild(tbl(
+    [{ t: "Mã acc" }, { t: "Khách" }, { t: "Liên hệ" }, { t: "Giá", c: "num" }, { t: "Trạng thái" }, { t: "Thời gian tạo" }, { t: "Hành động" }],
+    r
+  ));
+}
+
+/* Sau tạo đơn / đổi trạng thái: tải lại danh sách đơn thủ công, doanh thu,
+   đơn đã bán và số kho để mọi con số khớp nhau. */
+function refreshAfterManual(){
+  loadManual();
+  loadRevenue();
+  loadSold();
+  loadStockStat();
+}
+
+async function doManualCreate(ev){
+  ev.preventDefault();
+  let b = el("manualCreateBtn");
+  let code = el("manualCode").value.trim().toUpperCase();
+  let buyer = el("manualBuyer").value.trim();
+  let contact = el("manualContact").value.trim();
+  let rawPrice = el("manualPrice").value.trim();
+  let note = el("manualNote").value.trim();
+  err("manualErr", "");
+  if (!code) { err("manualErr", "Nhập mã acc."); return; }
+  if (!buyer) { err("manualErr", "Nhập tên khách."); return; }
+  if (!contact) { err("manualErr", "Nhập liên hệ của khách (Telegram / Zalo / SĐT)."); return; }
+  let body = { code: code, buyer_name: buyer, contact: contact, note: note };
+  if (rawPrice !== "") {
+    let n = Number(rawPrice);
+    if (isNaN(n) || !Number.isInteger(n) || n < 0) {
+      err("manualErr", "Giá phải là số nguyên >= 0, hoặc để trống để lấy giá kho.");
+      return;
+    }
+    body.price = n;
+  }
+  lock(b, true);
+  try {
+    let d = await api("/api/admin/shop/manual-orders", { method: "POST", body: body });
+    let o = (d && d.order) || {};
+    manualLoadedAll = false;
+    toast("Đã tạo đơn thủ công " + (o.code || code) + " cho " + (o.buyer_name || buyer) + ".", true);
+    el("manualCode").value = "";
+    el("manualBuyer").value = "";
+    el("manualContact").value = "";
+    el("manualPrice").value = "";
+    el("manualNote").value = "";
+    refreshAfterManual();
+  } catch (e) {
+    err("manualErr", manualErrText(e));
+  } finally { lock(b, false); }
+}
+
+async function doManualTransition(x, status, btn){
+  err("manualErr", "");
+  lock(btn, true);
+  try {
+    let d = await api("/api/admin/shop/manual-orders/" + encodeURIComponent(x.id),
+      { method: "PATCH", body: { status: status } });
+    let o = (d && d.order) || {};
+    manualLoadedAll = false;
+    toast("Đơn " + (o.code || x.code) + " đã chuyển sang “" +
+      manualStatusBadge(o.status || status).textContent + "”.", true);
+    refreshAfterManual();
+  } catch (e) {
+    err("manualErr", manualErrText(e));
+    lock(btn, false);
+  }
+}
+
+/* ---------- Bảo trì shop ----------
+   GET /api/maintenance (công khai) -> {ok, maintenance, message};
+   POST /api/admin/maintenance {enabled} (JWT admin) -> cùng dạng. */
+function renderMaintenance(on){
+  el("maintenanceToggle").checked = !!on;
+  let s = el("maintenanceStatus");
+  s.textContent = on ? "ĐANG BẢO TRÌ" : "Đang mở bán";
+  s.className = "badge " + (on ? "badge-danger" : "badge-success");
+}
+async function loadMaintenance(){
+  try {
+    let d = await api("/api/maintenance");
+    renderMaintenance(!!(d && d.maintenance));
+  } catch (e) {
+    let s = el("maintenanceStatus");
+    s.textContent = "Không rõ trạng thái bảo trì";
+    s.className = "badge badge-warning";
+  }
+}
+async function doMaintenanceToggle(){
+  let t = el("maintenanceToggle");
+  let want = t.checked;
+  t.disabled = true;
+  try {
+    let d = await api("/api/admin/maintenance", { method: "POST", body: { enabled: want } });
+    renderMaintenance(!!(d && d.maintenance));
+    toast(d && d.maintenance
+      ? "Đã BẬT bảo trì — khách tạm không mua được trên web."
+      : "Đã TẮT bảo trì — shop mở bán lại.", true);
+  } catch (e) {
+    t.checked = !want;
+    err("revErr", "Không đổi được chế độ bảo trì: " + manualErrText(e));
+    toast("Không đổi được chế độ bảo trì: " + manualErrText(e), false);
+  } finally { t.disabled = false; }
+}
+
 /* ---------- Lịch sử đăng nhập ---------- */
 
 async function loadLoginHistory(){
@@ -497,6 +832,7 @@ function setHistFilter(f){
 }
 
 async function doSearch(){
+  expandSection("sec-stock");
   let b = el("searchBtn");
   let q = el("q").value.trim();
   let o = el("searchOut");
@@ -1567,6 +1903,524 @@ function gotoCheck(code, view){
   if (view) doCheckView();
 }
 
+/* ---------- UX bo sung: thu gon muc, xuat CSV, chart phu, tim chuc nang ----------
+   - Thu gon: muc dai co nut chevron o header, trang thai chi trong RAM.
+     Nhac mac dinh thu gon; dieu huong sidebar/tim kiem tu mo lai.
+   - CSV: dung Blob tai xuong o client, BOM UTF-8 de Excel doc tieng Viet,
+     moi truong boc dau nhay kep, nhay kep trong noi dung nhan doi, CRLF.
+   - Chart phu lay tu cung response revenue: orders_by_day (14 ngay) va
+     stock_by_kind (random/info/white); thieu du lieu thi ve trang thai 0.
+   - Tim chuc nang: chi muc ten tieng Viet + alias, so khop khong dau
+     (NFD bo dau, d co gach thanh d thuong); ma acc LQxxxx van vao kho. */
+
+let revenueCache = null;
+let revenueLoaded = false;
+let manualCacheAll = [];
+let manualLoadedAll = false;
+
+const COLLAPSIBLE_SECTIONS = [
+  { id: "sec-manual", name: "Đơn thủ công" },
+  { id: "sec-stock", name: "Kết quả tìm kho acc", bodyId: "searchOut" },
+  { id: "sec-sold", name: "Đơn đã bán" },
+  { id: "sec-loginhist", name: "Lịch sử đăng nhập" },
+  { id: "sec-users", name: "Người dùng" },
+  { id: "sec-music", name: "Nhạc", collapsed: true }
+];
+let collapseState = {};
+
+function collapseBodyId(id){
+  let def = COLLAPSIBLE_SECTIONS.find(function(z){ return z.id === id; });
+  return def ? (def.bodyId || (id + "-body")) : null;
+}
+function setSectionCollapsed(id, collapsed){
+  let def = COLLAPSIBLE_SECTIONS.find(function(z){ return z.id === id; });
+  if (!def) return;
+  collapseState[id] = !!collapsed;
+  let body = el(collapseBodyId(id));
+  if (body) body.classList.toggle("hidden", !!collapsed);
+  let btn = document.querySelector('[data-collapse-for="' + id + '"]');
+  if (btn) {
+    btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    btn.setAttribute("aria-label", (collapsed ? "Mở rộng " : "Thu gọn ") + def.name);
+    btn.title = (collapsed ? "Mở rộng " : "Thu gọn ") + def.name;
+  }
+}
+function expandSection(id){
+  if (Object.prototype.hasOwnProperty.call(collapseState, id)) {
+    setSectionCollapsed(id, false);
+  }
+}
+function initCollapsible(){
+  COLLAPSIBLE_SECTIONS.forEach(function(def){
+    let sec = el(def.id);
+    if (!sec) return;
+    let head = sec.querySelector(".card-head");
+    if (!head) return;
+    if (!def.bodyId) {
+      let body = ce("div", "collapse-body");
+      body.id = def.id + "-body";
+      while (head.nextSibling) body.appendChild(head.nextSibling);
+      sec.appendChild(body);
+    }
+    let btn = ce("button", "collapse-btn");
+    btn.type = "button";
+    btn.setAttribute("data-collapse-for", def.id);
+    btn.setAttribute("aria-controls", collapseBodyId(def.id));
+    btn.appendChild(ic([["path", { d: "m6 9 6 6 6-6" }]]));
+    btn.addEventListener("click", function(){
+      setSectionCollapsed(def.id, !collapseState[def.id]);
+    });
+    let tools = head.querySelector(".card-tools");
+    (tools || head).appendChild(btn);
+    setSectionCollapsed(def.id, !!def.collapsed);
+  });
+  /* Bam link neo toi 1 muc (sidebar, truy cap nhanh) thi mo muc do ra. */
+  document.querySelectorAll('a[href^="#sec-"], a[href="#dashTop"]').forEach(function(a){
+    a.addEventListener("click", function(){
+      expandSection(String(a.getAttribute("href") || "").slice(1));
+    });
+  });
+}
+
+/* ----- CSV ----- */
+function csvField(v){
+  return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+}
+function buildCsv(headers, rows){
+  let lines = [headers].concat(rows || []).map(function(r){
+    return r.map(csvField).join(",");
+  });
+  return "\uFEFF" + lines.join("\r\n") + "\r\n";
+}
+function csvFilename(type){
+  let d = new Date();
+  function p(n){ return (n < 10 ? "0" : "") + n; }
+  return "anhdev-" + type + "-" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + ".csv";
+}
+function downloadCsv(filename, text){
+  let blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+  let url = URL.createObjectURL(blob);
+  let a = ce("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  if (typeof URL.revokeObjectURL === "function") {
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+  }
+}
+
+async function ensureSoldData(){
+  if (soldLoaded) return soldCache;
+  let d = await api("/api/admin/shop/sold");
+  el("statSold").textContent = fmt(d.count);
+  soldCache = d.sold || [];
+  soldCache.forEach(function(x){
+    if (x.check_status) soldCheckMap[x.code] = x.check_status;
+  });
+  soldLoaded = true;
+  renderSold();
+  return soldCache;
+}
+async function ensureUsersData(){
+  if (usersLoaded) return usersCache;
+  let d = await api("/api/admin/users");
+  usersCache = d.users || [];
+  usersLoaded = true;
+  renderUsers();
+  return usersCache;
+}
+async function ensureRevenueData(){
+  if (revenueLoaded && revenueCache) return revenueCache;
+  let d = await loadRevenue();
+  if (!d || !revenueCache) throw new Error("Không tải được dữ liệu doanh thu.");
+  return revenueCache;
+}
+async function ensureManualData(){
+  if (manualLoadedAll) return manualCacheAll;
+  let d = await api("/api/admin/shop/manual-orders");
+  manualCacheAll = Array.isArray(d.orders) ? d.orders : [];
+  manualLoadedAll = true;
+  return manualCacheAll;
+}
+
+const CSV_EXPORTS = {
+  sold: {
+    file: "don-da-ban", label: "đơn đã bán",
+    headers: ["Mã acc", "Người mua", "Giá (đ)", "Thời gian bán", "Trạng thái check"],
+    rows: async function(){
+      let list = await ensureSoldData();
+      return list.map(function(x){
+        return [x.code || "", x.username || "", x.price != null ? x.price : "",
+          fmtTime(x.sold_at), checkBadge(soldCheckMap[x.code] || x.check_status).textContent];
+      });
+    }
+  },
+  revenue: {
+    file: "doanh-thu", label: "doanh thu theo tháng",
+    headers: ["Tháng", "Mã tháng", "Doanh thu web (đ)", "Doanh thu thủ công (đ)", "Tổng doanh thu (đ)", "Số đơn"],
+    rows: async function(){
+      let d = await ensureRevenueData();
+      return (d.months || []).map(function(m){
+        return [m.label || m.month || "", m.month || "", m.web_revenue || 0,
+          m.manual_revenue || 0, m.revenue || 0, m.orders || 0];
+      });
+    }
+  },
+  users: {
+    file: "nguoi-dung", label: "người dùng",
+    headers: ["Tài khoản", "Vai trò", "Số dư (đ)", "Telegram", "Ngày tạo"],
+    rows: async function(){
+      let list = await ensureUsersData();
+      return list.map(function(v){
+        return [v.username || "", v.role || "", v.balance != null ? v.balance : "",
+          v.telegram_id || "", fmtTime(v.created_at)];
+      });
+    }
+  },
+  stock: {
+    file: "kho-acc", label: "tổng hợp kho",
+    headers: ["Hạng mục", "Số lượng"],
+    rows: async function(){
+      let d = await ensureRevenueData();
+      let k = d.stock_by_kind || {};
+      let t = d.totals || {};
+      return [
+        ["Acc random còn bán", k.random || 0],
+        ["Acc info còn bán", k.info || 0],
+        ["Acc white còn bán", k.white || 0],
+        ["Tổng kho còn bán", t.stock_available || 0],
+        ["Đang giữ", t.stock_held || 0],
+        ["Đã bán", t.stock_sold || 0]
+      ];
+    }
+  },
+  manual: {
+    file: "don-thu-cong", label: "đơn thủ công",
+    headers: ["Mã acc", "Khách", "Liên hệ", "Giá (đ)", "Trạng thái", "Ghi chú", "Thời gian tạo", "Hoàn thành lúc"],
+    rows: async function(){
+      let list = await ensureManualData();
+      return list.map(function(x){
+        return [x.code || "", x.buyer_name || "", x.contact || "",
+          x.price != null ? x.price : "", manualStatusBadge(x.status).textContent,
+          x.note || "", fmtTime(x.created_at), fmtTime(x.completed_at)];
+      });
+    }
+  }
+};
+
+async function doExportCsv(kind, btn){
+  let def = CSV_EXPORTS[kind];
+  if (!def) return;
+  lock(btn, true);
+  try {
+    let rows = await def.rows();
+    downloadCsv(csvFilename(def.file), buildCsv(def.headers, rows));
+    toast("Đã xuất CSV " + def.label + " (" + fmt(rows.length) + " dòng).", true);
+  } catch (e) {
+    toast("Không xuất được CSV " + def.label + ": " + manualErrText(e), false);
+  } finally { lock(btn, false); }
+}
+function wireExportButtons(){
+  document.querySelectorAll("[data-export]").forEach(function(b){
+    b.addEventListener("click", function(){ doExportCsv(b.getAttribute("data-export"), b); });
+  });
+}
+
+/* ----- Chart phu (SVG DOM, neon violet/cyan) ----- */
+function svgNode(tag, attrs, text){
+  let n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (let k in attrs) n.setAttribute(k, attrs[k]);
+  if (text != null) n.textContent = text;
+  return n;
+}
+function dayLabel(x){
+  if (x.label) return x.label;
+  let m = String(x.date || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? (m[3] + "/" + m[2]) : String(x.date || "");
+}
+function renderOrdersChart(list){
+  let wrap = el("revOrdersChart");
+  if (!wrap) return;
+  clr(wrap);
+  list = Array.isArray(list) ? list : [];
+  let W = 720, H = 280, base = 232, top = 34;
+  let svg = svgNode("svg", { "class": "rev-chart", viewBox: "0 0 " + W + " " + H, role: "img" });
+  let totalOrders = list.reduce(function(s, x){ return s + (Number(x.orders) || 0); }, 0);
+  let totalRev = list.reduce(function(s, x){ return s + (Number(x.revenue) || 0); }, 0);
+  svg.appendChild(svgNode("title", {}, "Biểu đồ đơn theo ngày, 14 ngày gần nhất"));
+  svg.appendChild(svgNode("desc", {}, list.length
+    ? "Tổng " + fmt(totalOrders) + " đơn, doanh thu " + fmt(totalRev) + "đ trong " + list.length + " ngày. " +
+      list.map(function(x){
+        return dayLabel(x) + ": " + fmt(x.orders || 0) + " đơn, " + fmt(x.revenue || 0) + "đ";
+      }).join(". ") + "."
+    : "Chưa có dữ liệu đơn theo ngày."));
+  let defs = svgNode("defs", {});
+  let grad = svgNode("linearGradient", { id: "revGradDay", x1: "0", y1: "0", x2: "0", y2: "1" });
+  grad.appendChild(svgNode("stop", { offset: "0%", "stop-color": "#22D3EE" }));
+  grad.appendChild(svgNode("stop", { offset: "100%", "stop-color": "#8B5CF6" }));
+  defs.appendChild(grad);
+  svg.appendChild(defs);
+  svg.appendChild(svgNode("line", { "class": "rev-axis", x1: "12", y1: String(base), x2: String(W - 12), y2: String(base) }));
+  let max = list.reduce(function(s, x){ return Math.max(s, Number(x.orders) || 0); }, 0);
+  let slot = list.length ? (W - 24) / list.length : W - 24;
+  let bw = Math.min(34, slot * 0.62);
+  list.forEach(function(x, i){
+    let v = Number(x.orders) || 0;
+    let h = max > 0 ? Math.max(2, Math.round((base - top) * v / max)) : 2;
+    let bx = 12 + slot * i + (slot - bw) / 2;
+    let cx = 12 + slot * i + slot / 2;
+    let bar = svgNode("rect", {
+      "class": "rev-bar rev-day-bar", x: String(Math.round(bx)), y: String(base - h),
+      width: String(Math.round(bw)), height: String(h), rx: "5", fill: "url(#revGradDay)"
+    });
+    bar.appendChild(svgNode("title", {}, dayLabel(x) + ": " + fmt(v) + " đơn · " + fmt(x.revenue || 0) + "đ"));
+    svg.appendChild(bar);
+    svg.appendChild(svgNode("text", {
+      "class": "rev-val", x: String(Math.round(cx)), y: String(base - h - 7), "text-anchor": "middle"
+    }, fmt(v)));
+    svg.appendChild(svgNode("text", {
+      "class": "rev-month", x: String(Math.round(cx)), y: String(base + 22), "text-anchor": "middle"
+    }, dayLabel(x)));
+  });
+  if (!list.length) {
+    svg.appendChild(svgNode("text", {
+      "class": "rev-month", x: String(W / 2), y: String(H / 2), "text-anchor": "middle"
+    }, "Chưa có dữ liệu đơn theo ngày."));
+  }
+  wrap.appendChild(svg);
+}
+function renderStockChart(byKind){
+  let wrap = el("revStockChart");
+  if (!wrap) return;
+  clr(wrap);
+  byKind = byKind || {};
+  let kinds = [
+    ["random", "Random", "#8B5CF6"],
+    ["info", "Info", "#22D3EE"],
+    ["white", "White", "#D946EF"]
+  ].map(function(z){
+    return { key: z[0], name: z[1], color: z[2], n: Math.max(0, Number(byKind[z[0]]) || 0) };
+  });
+  let total = kinds.reduce(function(s, z){ return s + z.n; }, 0);
+  let svg = svgNode("svg", { "class": "rev-donut", viewBox: "0 0 200 200", role: "img" });
+  svg.appendChild(svgNode("title", {}, "Biểu đồ kho theo loại acc"));
+  svg.appendChild(svgNode("desc", {}, total
+    ? "Tổng " + fmt(total) + " acc còn bán: " + kinds.map(function(z){
+        return z.name + " " + fmt(z.n);
+      }).join(", ") + "."
+    : "Chưa có acc nào trong kho."));
+  let R = 70, C = 2 * Math.PI * R;
+  svg.appendChild(svgNode("circle", {
+    cx: "100", cy: "100", r: String(R), fill: "none",
+    stroke: "#94A3B8", "stroke-opacity": "0.25", "stroke-width": "26"
+  }));
+  let offset = 0;
+  kinds.forEach(function(z){
+    if (!z.n || !total) return;
+    let seg = C * z.n / total;
+    svg.appendChild(svgNode("circle", {
+      "class": "donut-seg", "data-kind": z.key,
+      cx: "100", cy: "100", r: String(R), fill: "none",
+      stroke: z.color, "stroke-width": "26",
+      "stroke-dasharray": seg.toFixed(2) + " " + (C - seg).toFixed(2),
+      "stroke-dashoffset": (C * 0.25 - offset).toFixed(2)
+    }));
+    offset += seg;
+  });
+  svg.appendChild(svgNode("text", {
+    "class": "donut-total", x: "100", y: "100", "text-anchor": "middle"
+  }, fmt(total)));
+  svg.appendChild(svgNode("text", {
+    "class": "donut-sub", x: "100", y: "120", "text-anchor": "middle"
+  }, "acc còn bán"));
+  wrap.appendChild(svg);
+  let legend = ce("div", "rev-legend");
+  kinds.forEach(function(z){
+    let item = ce("div", "rev-legend-item");
+    let dot = ce("span", "rev-legend-dot");
+    dot.style.backgroundColor = z.color;
+    item.appendChild(dot);
+    item.appendChild(ce("span", "", z.name));
+    let pct = total ? Math.round(1000 * z.n / total) / 10 : 0;
+    item.appendChild(ce("b", "", fmt(z.n) + " · " + String(pct).replace(".", ",") + "%"));
+    legend.appendChild(item);
+  });
+  wrap.appendChild(legend);
+  if (!total) wrap.appendChild(ce("p", "note", "Chưa có acc nào trong kho."));
+}
+
+/* ----- Tim chuc nang (khong dau) + ma acc ----- */
+const ADMIN_SECTIONS = [
+  { id: "dashTop", name: "Tổng quan", aliases: ["tong quan", "dashboard", "trang chu", "overview"] },
+  { id: "sec-revenue", name: "Doanh thu", aliases: ["doanh thu", "bao cao", "thong ke", "revenue", "bieu do", "xuat csv", "csv"] },
+  { id: "sec-stock", name: "Kho acc", aliases: ["kho acc", "tim acc", "kho", "tim kiem acc", "stock", "random"] },
+  { id: "sec-bulk", name: "Thêm acc", aliases: ["them acc", "them tai khoan", "nhap acc", "bulk", "them"] },
+  { id: "sec-sold", name: "Đơn đã bán", aliases: ["don da ban", "da ban", "sold"] },
+  { id: "sec-manual", name: "Đơn thủ công", aliases: ["don thu cong", "thu cong", "manual"] },
+  { id: "sec-check", name: "Check acc", aliases: ["check acc", "kiem tra ban", "check ban", "ban"] },
+  { id: "sec-loginhist", name: "Lịch sử đăng nhập", aliases: ["lich su dang nhap", "dang nhap", "login history"] },
+  { id: "sec-users", name: "Người dùng", aliases: ["nguoi dung", "tai khoan web", "so du", "users", "doi mat khau"] },
+  { id: "sec-seller", name: "Seller / gian hàng", aliases: ["seller", "gian hang", "duyet gian hang", "duyet seller"] },
+  { id: "sec-fee", name: "Phí gian hàng", aliases: ["phi gian hang", "phi seller", "phi"] },
+  { id: "sec-music", name: "Nhạc", aliases: ["nhac", "music", "bai hat"] },
+  { id: "sec-revenue", name: "Bảo trì", aliases: ["bao tri", "maintenance", "dong shop", "mo ban"] }
+];
+function normalizeSearchText(s){
+  return String(s == null ? "" : s).toLowerCase().replace(/đ/g, "d")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ").trim();
+}
+function searchAdminSections(q){
+  let nq = normalizeSearchText(q);
+  if (!nq) return [];
+  let tokens = nq.split(" ");
+  let scored = [];
+  ADMIN_SECTIONS.forEach(function(sec, idx){
+    let names = [sec.name].concat(sec.aliases).map(normalizeSearchText);
+    let joined = names.join(" ");
+    let score = 0;
+    names.forEach(function(n){
+      if (n === nq) score = Math.max(score, 100);
+      else if (n.indexOf(nq) === 0) score = Math.max(score, 80);
+      else if (n.indexOf(nq) !== -1) score = Math.max(score, 60);
+    });
+    if (!score && tokens.every(function(t){ return joined.indexOf(t) !== -1; })) score = 40;
+    if (score) scored.push({ sec: sec, score: score, idx: idx });
+  });
+  scored.sort(function(a, b){ return (b.score - a.score) || (a.idx - b.idx); });
+  return scored.map(function(z){ return z.sec; });
+}
+function isAccountCode(q){
+  return /^lq\d+$/i.test(String(q || "").trim());
+}
+
+let gsItems = [];
+let gsActive = -1;
+let highlightTimer = null;
+function closeSearchResults(){
+  let box = el("globalSearchResults");
+  if (box) { clr(box); box.classList.add("hidden"); }
+  el("globalSearch").setAttribute("aria-expanded", "false");
+  gsItems = [];
+  gsActive = -1;
+}
+function scrollToSection(id){
+  expandSection(id);
+  let sec = el(id);
+  if (!sec) return;
+  if (typeof sec.scrollIntoView === "function") {
+    try { sec.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    catch (e) { sec.scrollIntoView(); }
+  }
+  document.querySelectorAll(".sec-highlight").forEach(function(n){
+    n.classList.remove("sec-highlight");
+  });
+  sec.classList.add("sec-highlight");
+  if (highlightTimer) clearTimeout(highlightTimer);
+  highlightTimer = setTimeout(function(){ sec.classList.remove("sec-highlight"); }, 1800);
+}
+function routeStockSearch(q){
+  closeSearchResults();
+  el("q").value = q;
+  scrollToSection("sec-stock");
+  if (T) doSearch();
+}
+function chooseSearchItem(item, q){
+  if (!item) return;
+  if (item.type === "stock") { routeStockSearch(q); return; }
+  closeSearchResults();
+  scrollToSection(item.id);
+}
+function setGsActive(i){
+  gsActive = i;
+  let box = el("globalSearchResults");
+  Array.from(box.querySelectorAll(".gs-item")).forEach(function(b, j){
+    b.classList.toggle("gs-active", j === i);
+  });
+}
+function renderSearchResults(){
+  let q = el("globalSearch").value.trim();
+  let box = el("globalSearchResults");
+  clr(box);
+  gsItems = [];
+  gsActive = -1;
+  if (!q) { box.classList.add("hidden"); el("globalSearch").setAttribute("aria-expanded", "false"); return; }
+  box.classList.remove("hidden");
+  el("globalSearch").setAttribute("aria-expanded", "true");
+  function addItem(item, label, hint, extraClass){
+    let b = ce("button", "gs-item" + (extraClass ? " " + extraClass : ""));
+    b.type = "button";
+    b.setAttribute("role", "option");
+    b.appendChild(ce("span", "", label));
+    if (hint) b.appendChild(ce("span", "gs-hint", hint));
+    let idx = gsItems.length;
+    gsItems.push(item);
+    b.addEventListener("click", function(){ chooseSearchItem(item, q); });
+    b.addEventListener("mouseenter", function(){ setGsActive(idx); });
+    box.appendChild(b);
+  }
+  if (isAccountCode(q)) {
+    addItem({ type: "stock" }, "Tìm acc " + q.toUpperCase() + " trong kho", "Kho acc");
+    return;
+  }
+  let matches = searchAdminSections(q);
+  if (!matches.length) {
+    box.appendChild(ce("p", "gs-empty", "Không tìm thấy chức năng nào"));
+  } else {
+    matches.slice(0, 8).forEach(function(sec){
+      addItem({ type: "section", id: sec.id }, sec.name, "Chức năng");
+    });
+  }
+  addItem({ type: "stock" }, "Tìm “" + q + "” trong kho acc", "Kho acc", "gs-stock");
+}
+function wireGlobalSearch(){
+  let input = el("globalSearch");
+  input.addEventListener("input", renderSearchResults);
+  input.addEventListener("focus", function(){ if (input.value.trim()) renderSearchResults(); });
+  input.addEventListener("keydown", function(e){
+    if (e.key === "Escape") { closeSearchResults(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    if (!gsItems.length) renderSearchResults();
+    if (!gsItems.length) return;
+    e.preventDefault();
+    let n = gsItems.length;
+    setGsActive(e.key === "ArrowDown"
+      ? (gsActive + 1) % n
+      : (gsActive - 1 + n) % n);
+  });
+  el("globalSearchForm").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    let q = input.value.trim();
+    if (!q) return;
+    if (isAccountCode(q)) { routeStockSearch(q.toUpperCase()); return; }
+    if (gsActive >= 0 && gsItems[gsActive]) { chooseSearchItem(gsItems[gsActive], q); return; }
+    let matches = searchAdminSections(q);
+    if (matches.length) {
+      closeSearchResults();
+      scrollToSection(matches[0].id);
+      return;
+    }
+    renderSearchResults();
+  });
+  document.addEventListener("click", function(e){
+    let form = el("globalSearchForm");
+    if (form && !form.contains(e.target)) closeSearchResults();
+  });
+}
+
+initCollapsible();
+wireExportButtons();
+wireGlobalSearch();
+window.AnhDevAdminCsv = { buildCsv: buildCsv, csvField: csvField, csvFilename: csvFilename };
+window.AnhDevAdminSearch = {
+  normalizeSearchText: normalizeSearchText,
+  searchAdminSections: searchAdminSections,
+  sections: ADMIN_SECTIONS
+};
+
+
 /* ---------- Vo giao dien TailAdmin: theme, sidebar, tim kiem ---------- */
 
 /* Theme sang/toi chi doi trong phien (khong luu storage — trang admin
@@ -1597,7 +2451,7 @@ function wireScrollspy(){
       if (a) a.classList.add("active");
     });
   }, { rootMargin: "-30% 0px -60% 0px" });
-  ["dashTop", "sec-stock", "sec-bulk", "sec-sold", "sec-check", "sec-loginhist", "sec-users", "sec-seller", "sec-fee", "sec-music"].forEach(function(id){
+  ["dashTop", "sec-revenue", "sec-manual", "sec-stock", "sec-bulk", "sec-sold", "sec-check", "sec-loginhist", "sec-users", "sec-seller", "sec-fee", "sec-music"].forEach(function(id){
     let n = el(id);
     if (n) io.observe(n);
   });
@@ -1666,20 +2520,15 @@ el("sidebarBtn").addEventListener("click", function(){
 el("sidebarCloseBtn").addEventListener("click", function(){ setSidebar(false); });
 el("sidebarOverlay").addEventListener("click", function(){ setSidebar(false); });
 document.querySelectorAll(".nav-item[data-nav]").forEach(function(a){
-  a.addEventListener("click", function(){ setSidebar(false); });
-});
-el("globalSearchForm").addEventListener("submit", function(ev){
-  ev.preventDefault();
-  let q = el("globalSearch").value.trim();
-  if (!q) return;
-  el("q").value = q;
-  let sec = el("sec-stock");
-  if (sec && sec.scrollIntoView) {
-    try { sec.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { sec.scrollIntoView(); }
-  }
-  if (T) doSearch();
+  a.addEventListener("click", function(){
+    setSidebar(false);
+    expandSection(a.getAttribute("data-nav"));
+  });
 });
 el("dashRefreshBtn").addEventListener("click", loadDash);
+el("manualForm").addEventListener("submit", doManualCreate);
+el("manualFilter").addEventListener("change", loadManual);
+el("maintenanceToggle").addEventListener("change", doMaintenanceToggle);
 el("soldSearch").addEventListener("input", renderSold);
 el("soldSortBtn").addEventListener("click", function(){
   soldSortAsc = !soldSortAsc;
@@ -1738,4 +2587,18 @@ checkSession();
    histCache/histLoaded/histFilter/renderLoginHistory/setHistFilter = cache + loc ket qua lich su dang nhap
    doCheckView/doCheckRun/pollCheck/fetchCheckProgress/renderCheckResult/gotoCheck = muc Check acc
      (GET /api/check/progress cong khai; POST /api/admin/shop/stock/:code/check-ban cho moi acc)
-   toggleTheme/setSidebar/wireScrollspy = vo giao dien TailAdmin (theme trong phien, sidebar, scrollspy) */
+   toggleTheme/setSidebar/wireScrollspy = vo giao dien TailAdmin (theme trong phien, sidebar, scrollspy)
+   loadRevenue/renderRevenueChart/renderRecentOrders = muc Doanh thu (GET /api/admin/shop/revenue, bieu do SVG 6 thang)
+   loadManual/renderManual/manualActions/doManualCreate/doManualTransition = don thu cong
+     (GET/POST /api/admin/shop/manual-orders, PATCH .../:id {status}; gia trong = khong gui price, lay gia kho)
+   manualStatusBadge/sourceBadge/manualErrText = badge trang thai/nguon + dich loi backend sang tieng Viet
+   loadStockStat = tai so kho random (GET /api/admin/random-index) · refreshAfterManual = tai lai manual+revenue+sold+kho
+   NS = namespace SVG · W/H/base/top/slot/bw/cx = kich thuoc bieu do · z = bo [trang thai, nhan nut, class nut]
+   COLLAPSIBLE_SECTIONS/collapseState/setSectionCollapsed/expandSection/initCollapsible = thu gon muc dai
+     (nhac mac dinh thu gon, chi RAM; sec-stock chi thu gon ket qua #searchOut)
+   revenueCache/revenueLoaded/manualCacheAll/manualLoadedAll = cache de xuat CSV khong goi lai API
+   csvField/buildCsv/csvFilename/downloadCsv/CSV_EXPORTS/doExportCsv = xuat CSV Blob (BOM, CRLF, nhay kep doi)
+   ensureSoldData/ensureUsersData/ensureRevenueData/ensureManualData = lay du lieu xuat, thieu thi fetch endpoint cu
+   renderOrdersChart/renderStockChart/svgNode/dayLabel = chart don 14 ngay + donut kho theo loai acc
+   ADMIN_SECTIONS/normalizeSearchText/searchAdminSections/isAccountCode = tim chuc nang khong dau + ma LQxxxx
+   gsItems/gsActive/renderSearchResults/chooseSearchItem/routeStockSearch/scrollToSection = dropdown tim kiem + highlight */
