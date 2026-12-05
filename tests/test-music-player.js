@@ -23,6 +23,10 @@
      G. Ten bai dai khong bi cat (fix 29/11): thanh truot am luong an
         o moi co man hinh, thanh phat rong 420px, icon loa la mute
         toggle (click + ban phim), ten bai day du trong JS.
+   H. Hai ban cung 1 bai (goc + remix) khong phat lien nhau: het bai
+        (hoac nut Next) ma random roi vao ban kia cung ho thi bo qua,
+        chon bai khac; neu ca kho chi co 2 ban cung ho thi van phat
+        (khong treo).
    ============================================================================ */
 const fs = require("fs");
 const path = require("path");
@@ -333,6 +337,62 @@ async function scenarioG() {
     audio.muted === false, "muted=" + audio.muted);
 }
 
+/* ---- H. Hai ban cung 1 bai khong phat lien nhau ---- */
+async function scenarioH() {
+  const FAMILY = [
+    { filename: "Sai_Cach_Yeu-Le_Bao_Binh.mp3", title: "Sai_Cach_Yeu-Le_Bao_Binh" },
+    { filename: "Sai_Cach_Yeu_Remix_TikTok-Le_Bao_Binh.mp3", title: "Sai_Cach_Yeu_Remix_TikTok-Le_Bao_Binh" },
+    { filename: "Co_Giang_Tinh_Remix_TikTok_cut.mp3", title: "Co_Giang_Tinh_Remix_TikTok_cut" }
+  ];
+  const URL_OTHER = BASE + "/api/music/Co_Giang_Tinh_Remix_TikTok_cut.mp3";
+  check("h0. music-player.js co logic nhom bai cung ho (songKey/sameFamily)",
+    mpJs.indexOf("sameFamily") !== -1 && mpJs.indexOf("FAMILY_DROP") !== -1);
+
+  /* Dang phat ban goc, het bai random roi vao ban remix (0.5 -> index 1)
+     -> phai bo qua, chon bai khac (0.9 -> index 2). */
+  const w1 = makeWindow({ songs: FAMILY, randomSeq: [0.1, 0.5, 0.9] });
+  await flush();
+  const audio1 = w1.q("mpAudio");
+  check("h1. tai trang chon ban goc Sai Cach Yeu (index 0)",
+    w1.mp.current === 0, "current=" + w1.mp.current);
+  audio1.dispatchEvent(new w1.win.Event("ended"));
+  await flush();
+  check("h2. het ban goc: KHONG chuyen sang ban remix cung ho, ma sang bai khac",
+    w1.mp.current === 2 && audio1.src === URL_OTHER,
+    "current=" + w1.mp.current + " src=" + audio1.src);
+
+  /* Chieu nguoc: dang phat ban remix, het bai random roi vao ban goc
+     (0.1 -> index 0) -> phai bo qua, chon bai khac (0.9 -> index 2). */
+  const w2 = makeWindow({ songs: FAMILY, randomSeq: [0.5, 0.1, 0.9] });
+  await flush();
+  const audio2 = w2.q("mpAudio");
+  check("h3. tai trang chon ban remix (index 1)",
+    w2.mp.current === 1, "current=" + w2.mp.current);
+  audio2.dispatchEvent(new w2.win.Event("ended"));
+  await flush();
+  check("h4. het ban remix: KHONG chuyen sang ban goc cung ho, ma sang bai khac",
+    w2.mp.current === 2 && audio2.src === URL_OTHER,
+    "current=" + w2.mp.current + " src=" + audio2.src);
+
+  /* Nut Next cung ap dung luat tranh cung ho — nhung tu bai khac ho thi
+     van duoc chuyen sang ban remix (chi cam lien nhau cung ho). */
+  click(w2.win, w2.q("mpNextBtn"));
+  await flush();
+  check("h5. nut Next tu bai khac ho: van chuyen duoc sang ban remix (chi cam lien nhau cung ho)",
+    w2.mp.current === 1, "current=" + w2.mp.current);
+
+  /* Ca kho chi co 2 ban cung ho: khong treo, van phat ban kia (fallback). */
+  const w3 = makeWindow({ songs: FAMILY.slice(0, 2), randomSeq: [0.1, 0.5] });
+  await flush();
+  const audio3 = w3.q("mpAudio");
+  check("h6. kho chi co 2 ban cung ho: tai trang phat ban goc",
+    w3.mp.current === 0, "current=" + w3.mp.current);
+  audio3.dispatchEvent(new w3.win.Event("ended"));
+  await flush();
+  check("h7. kho chi co 2 ban cung ho: het bai van chuyen duoc (fallback, khong treo)",
+    w3.mp.current === 1, "current=" + w3.mp.current);
+}
+
 (async function main() {
   try {
     await scenarioB();
@@ -341,6 +401,7 @@ async function scenarioG() {
     await scenarioE();
     await scenarioF();
     await scenarioG();
+    await scenarioH();
   } catch (e) {
     fail++;
     failures.push("exception: " + (e && e.stack ? e.stack.split("\n").slice(0, 3).join(" | ") : e));

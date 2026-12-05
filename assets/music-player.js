@@ -9,6 +9,9 @@
    - Hanh vi: tai trang -> chon NGAU NHIEN 1 bai de phat (moi lan refresh
      la 1 bai ngau nhien khac); het bai ('ended') -> tu dong chuyen sang
      bai ngau nhien khac (khong lap lai bai vua phat ngay).
+   - Hai file cung 1 bai goc (vi du "Sai Cach Yeu" ban goc + ban Remix
+     TikTok) KHONG phat lien nhau: pickRandom() tranh ca bai cung "ho"
+     (songKey) voi bai vua phat, ke ca khi ten file khac nhau.
    - Mac dinh mo trang: chi hien NUT TRON (FAB), khong mo thanh bar.
      Nhac van TU PHAT nen ngay khi tai trang; bam nut tron moi mo bar
      de bam Play/Pause/Next/Prev, tat/bat tieng. Nut thu gon tren bar
@@ -142,11 +145,37 @@
     else setPlayingUI();
   }
 
+  /* Nhom bai cung goc: "Sai Cach Yeu" ban goc va "Sai Cach Yeu Remix
+     TikTok" la 2 file khac nhau nhung cung 1 bai — phat lien nhau nghe
+     nhu trung lap. songKey() rut ten bai ve dang goc: lay phan truoc
+     dau "-" (sau la ten ca si), bo dau, ha chu thuong, bo cac tu chi
+     phien ban (remix/tiktok/lofi/...) va so don le (Ver 1/Ver 2).
+     Hai bai co songKey giong nhau thi khong duoc phat lien nhau. */
+  var FAMILY_DROP = ["remix","tiktok","lofi","acoustic","cover","instrumental",
+    "deephouse","ver","bass","live","cut","mp3cut","official","audio"];
+  function songKey(s){
+    var t = (s && s.title) || "";
+    t = t.split("-")[0];
+    if (t.normalize) t = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    t = t.toLowerCase().replace(/[^a-z0-9]+/g, " ");
+    var parts = t.split(" ").filter(function(w){
+      return w && FAMILY_DROP.indexOf(w) === -1 && !/^\d+$/.test(w);
+    });
+    return parts.join(" ");
+  }
+  function sameFamily(a, b){
+    var ka = songKey(a), kb = songKey(b);
+    return ka !== "" && ka === kb;
+  }
+
   function pickRandom(exclude){
     if (!songs.length) return -1;
     if (songs.length === 1) return 0;
     var r = Math.floor(Math.random() * songs.length), guard = 0;
-    while (r === exclude && guard < 10) { r = Math.floor(Math.random() * songs.length); guard++; }
+    while (guard < 10 && (r === exclude ||
+        (exclude >= 0 && sameFamily(songs[r], songs[exclude])))) {
+      r = Math.floor(Math.random() * songs.length); guard++;
+    }
     return r;
   }
   function playSong(idx, pushHist){
