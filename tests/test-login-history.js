@@ -22,8 +22,10 @@
      d. bam Lam moi -> o loc bi xoa, API goi lai khong co username, bang
         ve du 3 dong.
      e. loc username khong co lich su -> hien thong bao rong, khong vo trang.
-     f. bang Don da ban co cot "Nguoi mua": dong LQ9001 hien fakebuyer7,
-        dong LQ9002 (username null) hien "—"; gio ban van doi sang gio VN.
+     f. bang Don da ban co cot "Nguoi mua" + moi nhat o tren (API tra
+        cu-truoc, frontend sort giam dan theo sold_at): dong LQ9002
+        (ban sau, username null) o tren hien "—", dong LQ9001 hien
+        fakebuyer7; gio ban van doi sang gio VN.
      g. admin.html/admin.js khong chua innerHTML/onclick/localStorage.
    ============================================================================ */
 const fs = require("fs");
@@ -203,15 +205,20 @@ function heads(d, outId){
     heads(d, "soldOut"));
   check("f2. bang hien du 2 dong don da ban",
     rows(d, "soldOut").length === 2, "tim thay " + rows(d, "soldOut").length + " dong");
-  check("f3. dong LQ9001 hien nguoi mua fakebuyer7 + gio VN 2026-12-03 12:00:00",
-    rows(d, "soldOut")[0].textContent.indexOf("LQ9001") !== -1 &&
-    rows(d, "soldOut")[0].textContent.indexOf("fakebuyer7") !== -1 &&
-    rows(d, "soldOut")[0].textContent.indexOf("2026-12-03 12:00:00") !== -1,
-    rows(d, "soldOut")[0].textContent);
-  check("f4. dong LQ9002 (username null) hien '—' thay vi rong",
-    rows(d, "soldOut")[1].textContent.indexOf("LQ9002") !== -1 &&
-    rows(d, "soldOut")[1].textContent.indexOf("—") !== -1,
+  check("f3. moi nhat o tren: dong dau la LQ9002 (ban 06:00 UTC) truoc LQ9001 (05:00 UTC), du API tra cu-truoc",
+    rows(d, "soldOut")[0].textContent.indexOf("LQ9002") !== -1 &&
+    rows(d, "soldOut")[1].textContent.indexOf("LQ9001") !== -1,
+    rows(d, "soldOut").map(function(tr){ return tr.textContent; }).join(" // "));
+  check("f4. dong LQ9001 hien nguoi mua fakebuyer7 + gio VN 2026-12-03 12:00:00",
+    rows(d, "soldOut")[1].textContent.indexOf("LQ9001") !== -1 &&
+    rows(d, "soldOut")[1].textContent.indexOf("fakebuyer7") !== -1 &&
+    rows(d, "soldOut")[1].textContent.indexOf("2026-12-03 12:00:00") !== -1,
     rows(d, "soldOut")[1].textContent);
+  check("f5. dong LQ9002 (username null) hien '—' thay vi rong, gio VN 13:00:00",
+    rows(d, "soldOut")[0].textContent.indexOf("LQ9002") !== -1 &&
+    rows(d, "soldOut")[0].textContent.indexOf("—") !== -1 &&
+    rows(d, "soldOut")[0].textContent.indexOf("2026-12-03 13:00:00") !== -1,
+    rows(d, "soldOut")[0].textContent);
 
   console.log("== g. khong dung innerHTML/onclick/localStorage ==");
   ["innerHTML", "outerHTML", "onclick", "localStorage", "document.write"].forEach(function(bad){

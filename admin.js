@@ -270,7 +270,15 @@ async function loadSold(){
       ]));
       return;
     }
-    let r = d.sold.map(function(x){
+    /* API tra ORDER BY sold_at ASC (cu nhat truoc) nhung subtitle ghi
+       "moi nhat o tren" — sort lai giam dan theo sold_at o frontend de
+       dung ca khi thu tu API thay doi. sold_at dang "YYYY-MM-DD HH:MM:SS"
+       nen so sanh chuoi la dung thu tu thoi gian. */
+    let soldRows = d.sold.slice().sort(function(a, b){
+      let sa = String(a.sold_at || ""), sb = String(b.sold_at || "");
+      return sa < sb ? 1 : (sa > sb ? -1 : 0);
+    });
+    let r = soldRows.map(function(x){
       return [{ t: x.code, c: "code" }, { t: x.username || "—" }, { t: fmtTime(x.sold_at), c: "mono" }];
     });
     o.appendChild(tbl([{ t: "Mã acc" }, { t: "Người mua" }, { t: "Thời gian bán" }], r));
