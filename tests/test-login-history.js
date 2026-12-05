@@ -201,7 +201,7 @@ function heads(d, outId){
 
   console.log("== f. bang Don da ban co cot Nguoi mua ==");
   check("f1. tieu de du 3 cot: Ma acc|Nguoi mua|Thoi gian ban",
-    heads(d, "soldOut") === "Mã acc|Người mua|Thời gian bán",
+    heads(d, "soldOut") === "Mã acc|Người mua|Thời gian bán|Trạng thái check|",
     heads(d, "soldOut"));
   check("f2. bang hien du 2 dong don da ban",
     rows(d, "soldOut").length === 2, "tim thay " + rows(d, "soldOut").length + " dong");

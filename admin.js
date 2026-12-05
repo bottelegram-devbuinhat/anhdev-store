@@ -10,6 +10,18 @@ let U = null;
 let usersCache = [];
 let usersLoaded = false;
 let roleFilter = "all";
+/* Don da ban: soldCache = danh sach da load (loc/sap xep client-side);
+   soldSortAsc = false la moi nhat o tren; soldCheckMap = trang thai
+   check-ban theo ma acc (clean/banned/unknown/error/no_check/...). */
+let soldCache = [];
+let soldLoaded = false;
+let soldSortAsc = false;
+let soldCheckMap = {};
+/* Lich su dang nhap: histCache + bo loc ket qua (all/ok/fail). */
+let histCache = [];
+let histLoaded = false;
+let histFilter = "all";
+let checkPollTimer = null;
 
 function el(i){ return document.getElementById(i); }
 function ce(t, c, x){
@@ -91,6 +103,59 @@ function kv(pairs){
   });
 }
 
+/* Badge trang thai kieu TailAdmin (pill nen tint nhat). */
+function badge(t, tone){
+  return ce("span", "badge badge-" + (tone || "gray"), t);
+}
+function roleBadge(r){
+  return badge(r, r === "admin" ? "brand" : (r === "seller" ? "warning" : "gray"));
+}
+/* Trang thai check-ban -> badge tieng Viet. */
+function checkBadge(st){
+  if (st === "clean") return badge("Không ban", "success");
+  if (st === "banned") return badge("Bị ban", "danger");
+  if (st === "unknown") return badge("Chưa xác định", "warning");
+  if (st === "error") return badge("Lỗi check", "danger");
+  if (st === "pending" || st === "running") return badge("Đang check", "info");
+  if (st === "no_check" || st === "skipped") return badge("Chưa check", "gray");
+  if (st === "not_found") return badge("Chưa có đơn", "gray");
+  return badge("—", "gray");
+}
+/* Nut copy ma acc (clipboard API, co fallback, khong vo trang khi thieu). */
+function copyBtn(code){
+  let b = ce("button", "copy-btn");
+  b.type = "button";
+  b.title = "Copy mã " + code;
+  b.setAttribute("aria-label", "Copy mã " + code);
+  b.appendChild(ic([
+    ["rect", { x: "9", y: "9", width: "12", height: "12", rx: "2" }],
+    ["path", { d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" }]
+  ]));
+  b.addEventListener("click", function(){
+    let done = function(){ toast("Đã copy mã " + code + ".", true); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(done, function(){ toast("Không copy được mã " + code + ".", false); });
+    } else {
+      try {
+        let t = ce("textarea");
+        t.value = code;
+        document.body.appendChild(t);
+        t.select();
+        document.execCommand("copy");
+        document.body.removeChild(t);
+        done();
+      } catch (e) { toast("Không copy được mã " + code + ".", false); }
+    }
+  });
+  return b;
+}
+function codeCell(code){
+  let w = ce("span");
+  w.appendChild(document.createTextNode(code));
+  w.appendChild(copyBtn(code));
+  return w;
+}
+
 function clearToken(){ T = ""; U = null; }
 
 async function api(p, o){
@@ -105,6 +170,7 @@ async function api(p, o){
     let m = (d && (d.message || d.error)) || ("Lỗi " + r.status);
     let x = new Error(m);
     x.status = r.status;
+    x.code = (d && d.error) || "";
     throw x;
   }
   return d;
@@ -125,6 +191,7 @@ async function apiUpload(p, f){
     let m = (d && (d.message || d.error)) || ("Lỗi " + r.status);
     let x = new Error(m);
     x.status = r.status;
+    x.code = (d && d.error) || "";
     throw x;
   }
   return d;
@@ -164,12 +231,17 @@ function showLogin(){
   el("loginSec").classList.remove("hidden");
   el("dashSec").classList.add("hidden");
   el("chip").classList.add("hidden");
+  document.body.classList.add("logged-out");
+  document.body.classList.remove("sidebar-open");
+  el("sidebarOverlay").classList.add("hidden");
 }
 function showDash(){
   el("loginSec").classList.add("hidden");
   el("dashSec").classList.remove("hidden");
   el("chip").classList.remove("hidden");
+  document.body.classList.remove("logged-out");
   el("who").textContent = U.username + " · " + U.role;
+  el("avatar").textContent = String(U.username || "A").charAt(0).toUpperCase();
   el("statUser").textContent = U.username + " · id " + U.id;
 }
 
@@ -262,30 +334,99 @@ async function loadSold(){
   try {
     let d = await api("/api/admin/shop/sold");
     el("statSold").textContent = fmt(d.count);
-    clr(o);
-    if (!d.sold || d.sold.length === 0) {
-      o.appendChild(emptyBox("Chưa có đơn nào bán qua web.", [
-        ["path", { d: "M12 2 3 7v10l9 5 9-5V7l-9-5Z" }],
-        ["path", { d: "M12 22V12" }]
-      ]));
-      return;
-    }
-    /* API tra ORDER BY sold_at ASC (cu nhat truoc) nhung subtitle ghi
-       "moi nhat o tren" — sort lai giam dan theo sold_at o frontend de
-       dung ca khi thu tu API thay doi. sold_at dang "YYYY-MM-DD HH:MM:SS"
-       nen so sanh chuoi la dung thu tu thoi gian. */
-    let soldRows = d.sold.slice().sort(function(a, b){
-      let sa = String(a.sold_at || ""), sb = String(b.sold_at || "");
-      return sa < sb ? 1 : (sa > sb ? -1 : 0);
-    });
-    let r = soldRows.map(function(x){
-      return [{ t: x.code, c: "code" }, { t: x.username || "—" }, { t: fmtTime(x.sold_at), c: "mono" }];
-    });
-    o.appendChild(tbl([{ t: "Mã acc" }, { t: "Người mua" }, { t: "Thời gian bán" }], r));
+    soldCache = d.sold || [];
+    soldLoaded = true;
+    renderSold();
   } catch (e) {
     clr(o);
     o.appendChild(ce("p", "err", "Không tải được danh sách đã bán: " + e.message));
   }
+}
+
+/* Ve bang don da ban tu soldCache: loc theo o tim kiem, sap xep theo
+   sold_at (mac dinh moi nhat o tren — API tra cu nhat truoc nen phai
+   sort lai o frontend; sold_at dang "YYYY-MM-DD HH:MM:SS" nen so sanh
+   chuoi la dung thu tu thoi gian). Cot trang thai check lay tu
+   soldCheckMap (tai bang nut "Tai trang thai check" hoac tung dong). */
+function renderSold(){
+  let o = el("soldOut");
+  clr(o);
+  if (!soldLoaded) return;
+  if (!soldCache.length) {
+    o.appendChild(emptyBox("Chưa có đơn nào bán qua web.", [
+      ["path", { d: "M12 2 3 7v10l9 5 9-5V7l-9-5Z" }],
+      ["path", { d: "M12 22V12" }]
+    ]));
+    return;
+  }
+  let q = el("soldSearch").value.trim().toLowerCase();
+  let list = soldCache.filter(function(x){
+    if (!q) return true;
+    return String(x.code || "").toLowerCase().indexOf(q) !== -1 ||
+      String(x.username || "").toLowerCase().indexOf(q) !== -1;
+  });
+  list = list.slice().sort(function(a, b){
+    let sa = String(a.sold_at || ""), sb = String(b.sold_at || "");
+    let c = sa < sb ? -1 : (sa > sb ? 1 : 0);
+    return soldSortAsc ? c : -c;
+  });
+  if (q) {
+    o.appendChild(ce("p", "note mb-3", "Hiển thị " + list.length + " / " + soldCache.length + " đơn khớp bộ lọc."));
+  }
+  if (!list.length) {
+    o.appendChild(emptyBox("Không có đơn nào khớp bộ lọc.", [
+      ["circle", { cx: "11", cy: "11", r: "7" }],
+      ["path", { d: "m21 21-4.3-4.3" }]
+    ]));
+    return;
+  }
+  let r = list.map(function(x){
+    let st = soldCheckMap[x.code];
+    let chk = ce("button", "btn btn-secondary btn-sm", "Check");
+    chk.type = "button";
+    chk.addEventListener("click", function(){ gotoCheck(x.code, true); });
+    return [
+      { e: codeCell(x.code), c: "code" },
+      { t: x.username || "—" },
+      { t: fmtTime(x.sold_at), c: "mono" },
+      { e: checkBadge(st) },
+      { e: chk, c: "act" }
+    ];
+  });
+  o.appendChild(tbl(
+    [{ t: "Mã acc" }, { t: "Người mua" }, { t: "Thời gian bán" }, { t: "Trạng thái check" }, { t: "" }],
+    r
+  ));
+}
+
+/* Tai trang thai check-ban cho toan bo don da ban: moi ma 1 request
+   GET /api/check/progress (endpoint cong khai, khong co bulk) — chay
+   toi da 3 request song song, cap nhat bang dan. 404 no_check =
+   chua tung check; 404 not_found = khong co don. */
+async function loadSoldCheckAll(){
+  if (!soldCache.length) { toast("Chưa có đơn đã bán để tải trạng thái check."); return; }
+  let b = el("soldCheckAllBtn");
+  lock(b, true);
+  let codes = soldCache.map(function(x){ return x.code; });
+  let i = 0, done = 0;
+  async function worker(){
+    while (i < codes.length) {
+      let code = codes[i++];
+      try {
+        let d = await api("/api/check/progress?code=" + encodeURIComponent(code));
+        soldCheckMap[code] = d.status === "done" ? (d.result || "unknown") : "running";
+      } catch (e) {
+        soldCheckMap[code] = e.code === "no_check" ? "no_check" : (e.code === "not_found" ? "not_found" : "error");
+      }
+      done++;
+      if (done % 5 === 0 || done === codes.length) renderSold();
+    }
+  }
+  try {
+    await Promise.all([worker(), worker(), worker()]);
+    renderSold();
+    toast("Đã tải trạng thái check cho " + fmt(codes.length) + " đơn.", true);
+  } finally { lock(b, false); }
 }
 
 /* ---------- Lịch sử đăng nhập ---------- */
@@ -297,31 +438,57 @@ async function loadLoginHistory(){
   try {
     let q = "/api/admin/login-history?limit=100" + (u ? "&username=" + encodeURIComponent(u) : "");
     let d = await api(q);
-    clr(o);
-    if (!d.items || d.items.length === 0) {
-      o.appendChild(emptyBox(u ? "Không có lần đăng nhập nào của “" + u + "”." : "Chưa có lần đăng nhập nào được ghi lại.", [
-        ["path", { d: "M12 2 3 7v10l9 5 9-5V7l-9-5Z" }],
-        ["path", { d: "M12 22V12" }]
-      ]));
-      return;
-    }
-    let r = d.items.map(function(x){
-      return [
-        { t: x.username, c: "code" },
-        { t: fmtTime(x.created_at), c: "mono" },
-        { t: x.ip || "—", c: "mono" },
-        { t: x.device || "—" },
-        { t: x.success ? "Thành công" : "Thất bại" }
-      ];
-    });
-    o.appendChild(tbl(
-      [{ t: "Tài khoản" }, { t: "Thời gian" }, { t: "IP" }, { t: "Thiết bị" }, { t: "Kết quả" }],
-      r
-    ));
+    histCache = d.items || [];
+    histLoaded = true;
+    renderLoginHistory();
   } catch (e) {
     clr(o);
     o.appendChild(ce("p", "err", "Không tải được lịch sử đăng nhập: " + e.message));
   }
+}
+
+/* Ve bang lich su dang nhap tu histCache, loc them theo ket qua
+   (tat ca / thanh cong / that bai) o client, khong goi API moi. */
+function renderLoginHistory(){
+  let o = el("loginHistOut");
+  clr(o);
+  if (!histLoaded) return;
+  let u = el("loginHistUser").value.trim();
+  let list = histCache.filter(function(x){
+    if (histFilter === "ok") return !!x.success;
+    if (histFilter === "fail") return !x.success;
+    return true;
+  });
+  if (!list.length) {
+    o.appendChild(emptyBox(u ? "Không có lần đăng nhập nào của \u201C" + u + "\u201D." : "Chưa có lần đăng nhập nào được ghi lại.", [
+      ["path", { d: "M12 2 3 7v10l9 5 9-5V7l-9-5Z" }],
+      ["path", { d: "M12 22V12" }]
+    ]));
+    return;
+  }
+  let r = list.map(function(x){
+    return [
+      { t: x.username, c: "code" },
+      { t: fmtTime(x.created_at), c: "mono" },
+      { t: x.ip || "—", c: "mono" },
+      { t: x.device || "—" },
+      { e: badge(x.success ? "Thành công" : "Thất bại", x.success ? "success" : "danger") }
+    ];
+  });
+  o.appendChild(tbl(
+    [{ t: "Tài khoản" }, { t: "Thời gian" }, { t: "IP" }, { t: "Thiết bị" }, { t: "Kết quả" }],
+    r
+  ));
+}
+
+function setHistFilter(f){
+  histFilter = f;
+  [["all", "histFilterAll"], ["ok", "histFilterOk"], ["fail", "histFilterFail"]].forEach(function(z){
+    let b = el(z[1]);
+    b.classList.toggle("active", z[0] === f);
+    b.setAttribute("aria-pressed", z[0] === f ? "true" : "false");
+  });
+  renderLoginHistory();
 }
 
 async function doSearch(){
@@ -529,8 +696,11 @@ function renderUsers(){
     o.appendChild(ce("p", "note", "Bấm “Tải danh sách” để xem tài khoản web."));
     return;
   }
+  let uq = el("usersSearch").value.trim().toLowerCase();
   let list = usersCache.filter(function(v){
-    return roleFilter === "all" || v.role === roleFilter;
+    if (roleFilter !== "all" && v.role !== roleFilter) return false;
+    if (uq && String(v.username || "").toLowerCase().indexOf(uq) === -1) return false;
+    return true;
   });
   if (!list.length) {
     o.appendChild(emptyBox(roleFilter === "all" ? "Chưa có tài khoản web nào." : "Không có tài khoản nào có vai trò “" + roleFilter + "”.", [
@@ -546,8 +716,8 @@ function renderUsers(){
     s.type = "button";
     s.addEventListener("click", function(){ startUserEdit(v, s); });
     return [
-      { t: v.username, c: "code" },
-      { t: v.role },
+      { e: codeCell(v.username), c: "code" },
+      { e: roleBadge(v.role) },
       { t: fmt(v.balance), c: "num" },
       { t: v.telegram_id || "", c: "mono" },
       { t: fmtTime(v.created_at), c: "mono" },
@@ -1037,13 +1207,13 @@ async function loadSellerRequests(){
         act.appendChild(document.createTextNode(" "));
         act.appendChild(no);
       } else {
-        act = ce("span", "", sellerStatusText(v.status));
+        act = ce("span", "note", "Đã xử lý");
       }
       return [
         { t: v.username, c: "code" },
         { t: v.shop_name || "" },
         { t: fmtTime(v.created_at), c: "mono" },
-        { t: sellerStatusText(v.status) },
+        { e: badge(sellerStatusText(v.status), v.status === "approved" ? "success" : (v.status === "rejected" ? "danger" : "warning")) },
         { e: act, c: "act" }
       ];
     });
@@ -1126,6 +1296,222 @@ async function saveSellerFee(){
   } finally { lock(b, false); }
 }
 
+
+/* ---------- Check acc (check ban) ----------
+   Backend hien co 2 endpoint:
+   - GET /api/check/progress?code= (cong khai): doc tien do/ket qua
+     check gan nhat cua bat ky ma acc da ban nao; 404 no_check =
+     chua tung check, 404 not_found = khong co don (acc con trong kho).
+   - POST /api/shop/orders/<code>/check-ban: chay check moi, CHI cho
+     don do chinh tai khoan dang nhap mua (owner-only, 5 lan/gio).
+   Khong co endpoint admin de check acc trong kho / don cua khach —
+   UI bao ro gioi han nay thay vi gia lap ket qua. */
+
+function checkStepText(step){
+  if (step === "connect_proxy") return "Kết nối proxy";
+  if (step === "login") return "Đăng nhập Garena";
+  if (step === "check_ban") return "Kiểm tra ban";
+  if (step === "skins") return "Đọc thông tin acc";
+  if (step === "done") return "Hoàn tất";
+  return step || "Đang kiểm tra";
+}
+
+function showCheckProgress(percent, msg){
+  el("checkProgressWrap").classList.remove("hidden");
+  el("checkProgressBar").style.width = Math.max(0, Math.min(100, Number(percent) || 0)) + "%";
+  el("checkProgressMsg").textContent = msg || "Đang kiểm tra…";
+}
+function hideCheckProgress(){
+  el("checkProgressWrap").classList.add("hidden");
+  el("checkProgressBar").style.width = "0%";
+}
+
+/* Hien ket qua check: ma acc + badge trang thai + ghi chu. */
+function renderCheckResult(code, st, note){
+  let o = el("checkOut");
+  clr(o);
+  let w = ce("div", "check-result");
+  w.appendChild(ce("span", "check-code", code));
+  w.appendChild(checkBadge(st));
+  if (note) w.appendChild(ce("span", "note", note));
+  o.appendChild(w);
+  soldCheckMap[code] = st;
+  if (soldLoaded) renderSold();
+}
+
+/* Doc tien do 1 lan; tra du lieu hoac throw loi co .status. */
+async function fetchCheckProgress(code){
+  return api("/api/check/progress?code=" + encodeURIComponent(code));
+}
+
+/* Poll tien do moi 1 giay toi khi done/error hoac het 180 lan.
+   Dung khi check dang chay (tu nut Kiem tra ngay hoac xem ket qua
+   ma job van dang chay). */
+function pollCheck(code){
+  if (checkPollTimer) { clearInterval(checkPollTimer); checkPollTimer = null; }
+  let tries = 0;
+  let tick = async function(){
+    tries++;
+    try {
+      let d = await fetchCheckProgress(code);
+      if (d.status === "done") {
+        clearInterval(checkPollTimer); checkPollTimer = null;
+        hideCheckProgress();
+        renderCheckResult(code, d.result || "unknown",
+          d.result === "banned" ? "Acc đã bị ban. Check tay không hoàn tiền; chỉ acc info tự check khi mua mới hoàn tiền."
+          : d.result === "clean" ? "Acc an toàn, không bị ban."
+          : "Không xác định được trạng thái ban, thử check lại sau.");
+        return;
+      }
+      if (d.status === "error") {
+        clearInterval(checkPollTimer); checkPollTimer = null;
+        hideCheckProgress();
+        renderCheckResult(code, "error", d.message || "Check lỗi, thử lại sau.");
+        return;
+      }
+      showCheckProgress(d.percent, checkStepText(d.step) + (d.message ? " — " + d.message : "") + " (" + (d.percent || 0) + "%)");
+    } catch (e) {
+      if (e.status === 404) {
+        clearInterval(checkPollTimer); checkPollTimer = null;
+        hideCheckProgress();
+        renderCheckResult(code, "no_check", "Acc này chưa từng được check.");
+        return;
+      }
+      /* Loi mang tam thoi: tiep tuc poll toi gioi han. */
+    }
+    if (tries >= 180) {
+      clearInterval(checkPollTimer); checkPollTimer = null;
+      hideCheckProgress();
+      err("checkErr", "Check quá lâu chưa có kết quả. Bấm “Xem kết quả” để đọc lại sau.");
+    }
+  };
+  showCheckProgress(5, "Đang kiểm tra…");
+  tick();
+  checkPollTimer = setInterval(tick, 1000);
+}
+
+function readCheckCode(){
+  let c = el("checkCode").value.trim().toUpperCase();
+  err("checkErr", "");
+  if (!c) { err("checkErr", "Nhập mã acc cần check (ví dụ LQ1222)."); return ""; }
+  return c;
+}
+
+/* Xem ket qua check gan nhat (khong chay check moi). */
+async function doCheckView(){
+  let code = readCheckCode();
+  if (!code) return;
+  let b = el("checkViewBtn");
+  lock(b, true);
+  try {
+    let d = await fetchCheckProgress(code);
+    if (d.status === "done") {
+      hideCheckProgress();
+      renderCheckResult(code, d.result || "unknown",
+        d.result === "banned" ? "Acc đã bị ban."
+        : d.result === "clean" ? "Acc an toàn, không bị ban."
+        : "Lần check gần nhất không xác định được trạng thái ban.");
+    } else if (d.status === "error") {
+      hideCheckProgress();
+      renderCheckResult(code, "error", d.message || "Lần check gần nhất bị lỗi.");
+    } else {
+      clr(el("checkOut"));
+      pollCheck(code);
+    }
+  } catch (e) {
+    hideCheckProgress();
+    if (e.status === 404) {
+      /* Phan biet no_check / not_found qua ma loi backend tra ve. */
+      if (e.code === "no_check") {
+        renderCheckResult(code, "no_check", "Acc đã bán nhưng chưa từng được check. Acc info tự check khi mua; acc random khách bấm check trong đơn của họ.");
+      } else {
+        renderCheckResult(code, "not_found", "Không có đơn bán nào cho mã này (acc còn trong kho hoặc mã sai). Backend chưa hỗ trợ check acc trong kho.");
+      }
+    } else {
+      err("checkErr", "Không đọc được kết quả check: " + e.message);
+    }
+  } finally { lock(b, false); }
+}
+
+/* Chay check moi: chi don cua chinh admin. Loi 404 = khong phai don
+   cua admin (hoac acc chua ban) — bao ro, khong gia lap. */
+async function doCheckRun(){
+  let code = readCheckCode();
+  if (!code) return;
+  let b = el("checkRunBtn");
+  lock(b, true);
+  try {
+    await api("/api/shop/orders/" + encodeURIComponent(code) + "/check-ban", { method: "POST", body: {} });
+    clr(el("checkOut"));
+    toast("Đang check acc " + code + "…");
+    pollCheck(code);
+  } catch (e) {
+    hideCheckProgress();
+    if (e.status === 404) {
+      err("checkErr", "Không check được: backend chỉ cho check đơn do chính tài khoản admin này mua. Acc trong kho hoặc đơn của khách khác chưa có endpoint admin để check.");
+    } else if (e.status === 409 && e.code === "check_in_progress") {
+      clr(el("checkOut"));
+      toast("Acc " + code + " đang được check, đang theo dõi tiến độ…");
+      pollCheck(code);
+    } else if (e.status === 409) {
+      err("checkErr", "Đơn này đã hoàn tiền (refunded), không check lại được.");
+    } else if (e.status === 429) {
+      err("checkErr", "Đã chạm giới hạn check tay 5 lần/giờ. Thử lại sau.");
+    } else if (e.status === 503) {
+      err("checkErr", "Tính năng check đang tắt ở backend (thiếu cấu hình checker).");
+    } else {
+      err("checkErr", "Không chạy được check: " + e.message);
+    }
+  } finally { lock(b, false); }
+}
+
+/* Tu bang don da ban bam Check: dien ma, cuon toi muc Check acc,
+   va xem ket qua ngay. */
+function gotoCheck(code, view){
+  el("checkCode").value = code;
+  let sec = el("sec-check");
+  if (sec && sec.scrollIntoView) {
+    try { sec.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { sec.scrollIntoView(); }
+  }
+  if (view) doCheckView();
+}
+
+/* ---------- Vo giao dien TailAdmin: theme, sidebar, tim kiem ---------- */
+
+/* Theme sang/toi chi doi trong phien (khong luu storage — trang admin
+   giu nguyen chinh sach khong luu gi o trinh duyet). Mac dinh theo
+   he thong qua CSS prefers-color-scheme. */
+function toggleTheme(){
+  let root = document.documentElement;
+  let cur = root.getAttribute("data-theme");
+  let dark = cur === "dark" ||
+    (!cur && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  root.setAttribute("data-theme", dark ? "light" : "dark");
+}
+function setSidebar(open){
+  document.body.classList.toggle("sidebar-open", !!open);
+  el("sidebarOverlay").classList.toggle("hidden", !open);
+}
+/* Danh dau muc sidebar dang xem theo vi tri cuon. */
+function wireScrollspy(){
+  let items = document.querySelectorAll(".nav-item[data-nav]");
+  if (!items.length || typeof IntersectionObserver === "undefined") return;
+  let map = {};
+  items.forEach(function(a){ map[a.getAttribute("data-nav")] = a; });
+  let io = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if (!en.isIntersecting) return;
+      items.forEach(function(a){ a.classList.remove("active"); });
+      let a = map[en.target.id];
+      if (a) a.classList.add("active");
+    });
+  }, { rootMargin: "-30% 0px -60% 0px" });
+  ["dashTop", "sec-stock", "sec-bulk", "sec-sold", "sec-check", "sec-loginhist", "sec-users", "sec-seller", "sec-fee", "sec-music"].forEach(function(id){
+    let n = el(id);
+    if (n) io.observe(n);
+  });
+}
+
 el("loginForm").addEventListener("submit", doLogin);
 el("logoutBtn").addEventListener("click", doLogout);
 el("searchBtn").addEventListener("click", doSearch);
@@ -1181,6 +1567,44 @@ el("previewVol").addEventListener("input", function(){
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el("musicFile").click(); }
   });
 })();
+
+el("themeBtn").addEventListener("click", toggleTheme);
+el("sidebarBtn").addEventListener("click", function(){
+  setSidebar(!document.body.classList.contains("sidebar-open"));
+});
+el("sidebarCloseBtn").addEventListener("click", function(){ setSidebar(false); });
+el("sidebarOverlay").addEventListener("click", function(){ setSidebar(false); });
+document.querySelectorAll(".nav-item[data-nav]").forEach(function(a){
+  a.addEventListener("click", function(){ setSidebar(false); });
+});
+el("globalSearchForm").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  let q = el("globalSearch").value.trim();
+  if (!q) return;
+  el("q").value = q;
+  let sec = el("sec-stock");
+  if (sec && sec.scrollIntoView) {
+    try { sec.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { sec.scrollIntoView(); }
+  }
+  if (T) doSearch();
+});
+el("dashRefreshBtn").addEventListener("click", loadDash);
+el("soldSearch").addEventListener("input", renderSold);
+el("soldSortBtn").addEventListener("click", function(){
+  soldSortAsc = !soldSortAsc;
+  el("soldSortBtn").textContent = soldSortAsc ? "Mới nhất trước" : "Cũ nhất trước";
+  el("soldSortBtn").setAttribute("aria-pressed", soldSortAsc ? "true" : "false");
+  renderSold();
+});
+el("soldCheckAllBtn").addEventListener("click", loadSoldCheckAll);
+el("checkViewBtn").addEventListener("click", doCheckView);
+el("checkRunBtn").addEventListener("click", doCheckRun);
+el("checkCode").addEventListener("keydown", function(e){ if (e.key === "Enter") doCheckView(); });
+el("usersSearch").addEventListener("input", renderUsers);
+el("histFilterAll").addEventListener("click", function(){ setHistFilter("all"); });
+el("histFilterOk").addEventListener("click", function(){ setHistFilter("ok"); });
+el("histFilterFail").addEventListener("click", function(){ setHistFilter("fail"); });
+wireScrollspy();
 window.addEventListener("pagehide", clearToken);
 checkSession();
 
@@ -1214,4 +1638,11 @@ checkSession();
    decideSellerRequest = duyet/tu choi yeu cau (POST /api/admin/seller/requests/:id/approve|reject)
    feeLabel = dinh dang phi (percent % / fixed đ) · loadSellerFee = tai phi hien tai (GET /api/seller/fee)
    saveSellerFee = luu phi moi (POST /api/admin/settings/seller-fee, chi nhan so nguyen, percent 0-100, fixed >= 0)
-   loadLoginHistory = tai lich su dang nhap (GET /api/admin/login-history, loc theo username, gio VN bang fmtTime) */
+   loadLoginHistory = tai lich su dang nhap (GET /api/admin/login-history, loc theo username, gio VN bang fmtTime)
+   badge/roleBadge/checkBadge = pill trang thai kieu TailAdmin · copyBtn/codeCell = nut copy ma acc
+   soldCache/soldLoaded/soldSortAsc/soldCheckMap = cache don da ban + trang thai check theo ma
+   renderSold/loadSoldCheckAll = ve bang don da ban (loc/sap xep) + tai trang thai check toan bo don
+   histCache/histLoaded/histFilter/renderLoginHistory/setHistFilter = cache + loc ket qua lich su dang nhap
+   doCheckView/doCheckRun/pollCheck/fetchCheckProgress/renderCheckResult/gotoCheck = muc Check acc
+     (GET /api/check/progress cong khai; POST /api/shop/orders/:code/check-ban chi don cua chinh admin)
+   toggleTheme/setSidebar/wireScrollspy = vo giao dien TailAdmin (theme trong phien, sidebar, scrollspy) */

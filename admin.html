@@ -9,287 +9,473 @@
 <!-- Frame-buster chong clickjacking: chay dau tien, file rieng de khong vi pham CSP (script-src khong co 'unsafe-inline'). -->
 <script src="assets/frame-buster.js"></script>
 <title>AnhDev Admin — Quản lý shop</title>
+<!--
+  Giao diện admin làm lại theo phong cách TailAdmin (bản free) —
+  TailAdmin Free Tailwind Dashboard Template, giấy phép MIT,
+  https://github.com/TailAdmin/tailadmin-free-tailwind-dashboard-template
+  Chỉ mô phỏng bố cục/màu sắc bằng HTML/CSS/JS tĩnh tự viết,
+  không dùng Alpine.js/Webpack/Tailwind runtime của template gốc.
+-->
 <link rel="stylesheet" href="admin.css">
 </head>
-<body>
-<header class="site-header">
-  <div class="container header-inner">
-    <div class="brand">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M12 22V12"/><path d="M3 7l9 5 9-5"/></svg>
-      <span>AnhDev Admin</span>
+<body class="logged-out">
+<div class="app">
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar" aria-label="Điều hướng admin">
+    <div class="sidebar-head">
+      <a class="brand" href="admin.html">
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M12 22V12"/><path d="M3 7l9 5 9-5"/></svg>
+        </span>
+        <span class="brand-name">AnhDev <span class="brand-accent">Admin</span></span>
+      </a>
+      <button class="icon-btn sidebar-close" id="sidebarCloseBtn" type="button" aria-label="Đóng menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
     </div>
-    <div class="user-chip hidden" id="chip">
-      <span class="who" id="who"></span>
-      <button class="btn btn-secondary" id="logoutBtn" type="button">Đăng xuất</button>
+    <nav class="sidebar-nav">
+      <p class="nav-group">Menu</p>
+      <a class="nav-item" href="#dashTop" data-nav="dashTop">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        <span>Tổng quan</span>
+      </a>
+      <a class="nav-item" href="#sec-stock" data-nav="sec-stock">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Tìm kho acc</span>
+      </a>
+      <a class="nav-item" href="#sec-bulk" data-nav="sec-bulk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Thêm tài khoản</span>
+      </a>
+      <a class="nav-item" href="#sec-sold" data-nav="sec-sold">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+        <span>Đơn đã bán</span>
+      </a>
+      <a class="nav-item" href="#sec-check" data-nav="sec-check">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10Z"/><path d="m9 11.5 2 2 4-4.5"/></svg>
+        <span>Check acc</span>
+      </a>
+      <a class="nav-item" href="#sec-loginhist" data-nav="sec-loginhist">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+        <span>Lịch sử đăng nhập</span>
+      </a>
+      <p class="nav-group">Quản lý</p>
+      <a class="nav-item" href="#sec-users" data-nav="sec-users">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Tài khoản &amp; số dư</span>
+      </a>
+      <a class="nav-item" href="#sec-seller" data-nav="sec-seller">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.7-5h14.6L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v9h14v-9"/></svg>
+        <span>Duyệt gian hàng</span>
+      </a>
+      <a class="nav-item" href="#sec-fee" data-nav="sec-fee">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+        <span>Phí gian hàng</span>
+      </a>
+      <a class="nav-item" href="#sec-music" data-nav="sec-music">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        <span>Nhạc</span>
+      </a>
+    </nav>
+    <div class="sidebar-widget">
+      <p class="sidebar-widget-title">AnhDev Store</p>
+      <p class="sidebar-widget-sub">Trang quản trị shop acc Liên Quân. Không hiển thị tài khoản/mật khẩu acc game.</p>
+      <a class="btn btn-primary w-full" href="index.html">Về trang store</a>
+      <a class="btn btn-secondary w-full" href="seller.html">Trang seller</a>
     </div>
-  </div>
-</header>
+  </aside>
+  <div class="sidebar-overlay hidden" id="sidebarOverlay"></div>
 
-<main class="container">
-  <!-- Đăng nhập -->
-  <section id="loginSec" class="login-wrap">
-    <div class="card">
-      <p class="eyebrow">AnhDev Store · Quản trị</p>
-      <h2 class="mt-2">Đăng nhập admin</h2>
-      <p class="sub">Chỉ tài khoản có quyền admin mới vào được.</p>
-      <form id="loginForm" novalidate>
-        <div class="field">
-          <label for="loginUser">Tên đăng nhập</label>
-          <input class="input" id="loginUser" type="text" autocomplete="username" placeholder="Tên đăng nhập" required>
-        </div>
-        <div class="field">
-          <label for="loginPass">Mật khẩu</label>
-          <input class="input" id="loginPass" type="password" autocomplete="current-password" placeholder="Mật khẩu admin" required>
-        </div>
-        <button class="btn btn-primary w-full" id="loginBtn" type="submit">Đăng nhập</button>
-        <p class="err" id="loginErr" role="alert"></p>
+  <div class="main-wrap">
+    <!-- Header -->
+    <header class="topbar">
+      <button class="icon-btn" id="sidebarBtn" type="button" aria-label="Mở/đóng menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <form class="top-search" id="globalSearchForm" role="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="globalSearch" type="text" placeholder="Tìm acc trong kho… (mã, tướng, skin)" autocomplete="off" aria-label="Tìm acc trong kho">
+        <kbd>Enter</kbd>
       </form>
-      <p class="note">Trang không lưu mật khẩu và không lưu phiên đăng nhập sau khi đóng tab.</p>
-    </div>
-  </section>
-
-  <!-- Bảng điều khiển: ẩn mặc định, chỉ hiện sau khi /api/auth/me xác nhận role === "admin" -->
-  <section id="dashSec" class="hidden">
-    <div class="bento">
-      <div class="card col-3">
-        <p class="stat-label">Backend</p>
-        <p class="stat-num stat-num-sm" id="statHealth">—</p>
-        <p class="note" id="statHealthMs">Chưa kiểm tra</p>
-      </div>
-      <div class="card col-3">
-        <p class="stat-label">Kho Random</p>
-        <p class="stat-num" id="statStock">—</p>
-        <p class="note">acc random còn bán</p>
-      </div>
-      <div class="card col-3">
-        <p class="stat-label">Đơn đã bán</p>
-        <p class="stat-num" id="statSold">—</p>
-        <p class="note">đơn web đã bán</p>
-      </div>
-      <div class="card col-3">
-        <p class="stat-label">Phiên</p>
-        <p class="stat-num stat-num-sm" id="statRole">admin</p>
-        <p class="note" id="statUser">—</p>
-      </div>
-    </div>
-
-    <section class="card section-gap">
-      <h3>Tìm tài khoản Random</h3>
-      <p class="sub">Tìm trong kho thật của backend (không phải file công khai). Gõ mã acc, tên tướng hoặc skin. Bấm “Sửa” để đổi giá, “Xóa” để gỡ acc khỏi kho (acc đã bán không xóa được).</p>
-      <div class="search-row">
-        <div class="field">
-          <label for="q">Từ khóa</label>
-          <input class="input" id="q" type="text" placeholder="Ví dụ: LQ1052, nakroth, murad" autocomplete="off">
+      <div class="topbar-actions">
+        <button class="icon-btn" id="themeBtn" type="button" aria-label="Đổi giao diện sáng/tối" title="Sáng / tối">
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        </button>
+        <div class="user-chip hidden" id="chip">
+          <span class="avatar" id="avatar" aria-hidden="true">A</span>
+          <span class="who" id="who"></span>
+          <button class="btn btn-secondary btn-sm" id="logoutBtn" type="button">Đăng xuất</button>
         </div>
-        <button class="btn btn-primary" id="searchBtn" type="button">Tìm</button>
-        <button class="btn btn-secondary" id="clearBtn" type="button">Xóa</button>
       </div>
-      <div id="searchOut" class="out-block"></div>
-      <div class="divider">
-        <h3>Sửa giá 1 acc</h3>
-        <p class="sub">Nhập mã acc và giá mới. Chỉ sửa được acc chưa bán.</p>
-        <div class="search-row">
-          <div class="field">
-            <label for="editCode">Mã acc</label>
-            <input class="input mono" id="editCode" type="text" placeholder="LQ0001" autocomplete="off">
+    </header>
+
+    <main class="content">
+      <!-- Đăng nhập -->
+      <section id="loginSec" class="login-wrap">
+        <div class="card login-card">
+          <p class="eyebrow">AnhDev Store · Quản trị</p>
+          <h2 class="mt-2">Đăng nhập admin</h2>
+          <p class="sub">Chỉ tài khoản có quyền admin mới vào được.</p>
+          <form id="loginForm" novalidate>
+            <div class="field">
+              <label for="loginUser">Tên đăng nhập</label>
+              <input class="input" id="loginUser" type="text" autocomplete="username" placeholder="Tên đăng nhập" required>
+            </div>
+            <div class="field">
+              <label for="loginPass">Mật khẩu</label>
+              <input class="input" id="loginPass" type="password" autocomplete="current-password" placeholder="Mật khẩu admin" required>
+            </div>
+            <button class="btn btn-primary w-full" id="loginBtn" type="submit">Đăng nhập</button>
+            <p class="err" id="loginErr" role="alert"></p>
+          </form>
+          <p class="note">Trang không lưu mật khẩu và không lưu phiên đăng nhập sau khi đóng tab.</p>
+        </div>
+      </section>
+
+      <!-- Bảng điều khiển: ẩn mặc định, chỉ hiện sau khi /api/auth/me xác nhận role === "admin" -->
+      <section id="dashSec" class="hidden">
+        <div class="page-head" id="dashTop">
+          <div>
+            <p class="breadcrumb">Trang chủ <span>/</span> <b>Tổng quan</b></p>
+            <h1>Tổng quan</h1>
+          </div>
+          <button class="btn btn-secondary" id="dashRefreshBtn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg>
+            Làm mới dữ liệu
+          </button>
+        </div>
+
+        <div class="stat-grid">
+          <div class="card stat-card">
+            <span class="stat-icon tone-success">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>
+            </span>
+            <p class="stat-label">Backend</p>
+            <p class="stat-num stat-num-sm" id="statHealth">—</p>
+            <p class="note" id="statHealthMs">Chưa kiểm tra</p>
+          </div>
+          <div class="card stat-card">
+            <span class="stat-icon tone-brand">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M12 22V12"/><path d="M3 7l9 5 9-5"/></svg>
+            </span>
+            <p class="stat-label">Kho Random</p>
+            <p class="stat-num" id="statStock">—</p>
+            <p class="note">acc random còn bán</p>
+          </div>
+          <div class="card stat-card">
+            <span class="stat-icon tone-warning">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            </span>
+            <p class="stat-label">Đơn đã bán</p>
+            <p class="stat-num" id="statSold">—</p>
+            <p class="note">đơn web đã bán</p>
+          </div>
+          <div class="card stat-card">
+            <span class="stat-icon tone-info">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10Z"/></svg>
+            </span>
+            <p class="stat-label">Phiên</p>
+            <p class="stat-num stat-num-sm" id="statRole">admin</p>
+            <p class="note" id="statUser">—</p>
+          </div>
+        </div>
+
+        <section class="card section-gap" id="sec-stock">
+          <div class="card-head">
+            <div>
+              <h3>Tìm tài khoản Random</h3>
+              <p class="sub">Tìm trong kho thật của backend (không phải file công khai). Gõ mã acc, tên tướng hoặc skin. Bấm “Sửa” để đổi giá, “Xóa” để gỡ acc khỏi kho (acc đã bán không xóa được).</p>
+            </div>
+          </div>
+          <div class="search-row">
+            <div class="field">
+              <label for="q">Từ khóa</label>
+              <input class="input" id="q" type="text" placeholder="Ví dụ: LQ1052, nakroth, murad" autocomplete="off">
+            </div>
+            <button class="btn btn-primary" id="searchBtn" type="button">Tìm</button>
+            <button class="btn btn-secondary" id="clearBtn" type="button">Xóa</button>
+          </div>
+          <div id="searchOut" class="out-block"></div>
+          <div class="divider">
+            <h3>Sửa giá 1 acc</h3>
+            <p class="sub">Nhập mã acc và giá mới. Chỉ sửa được acc chưa bán.</p>
+            <div class="search-row">
+              <div class="field">
+                <label for="editCode">Mã acc</label>
+                <input class="input mono" id="editCode" type="text" placeholder="LQ0001" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="editPrice">Giá mới (đ)</label>
+                <input class="input mono" id="editPrice" type="number" placeholder="18000" autocomplete="off">
+              </div>
+              <button class="btn btn-primary" id="editBtn" type="button">Lưu giá mới</button>
+            </div>
+            <p class="err" id="editErr" role="alert"></p>
+            <div id="editOut" class="out-block"></div>
+          </div>
+        </section>
+
+        <section class="card section-gap" id="sec-bulk">
+          <div class="card-head">
+            <div>
+              <h3>Thêm tài khoản</h3>
+              <p class="sub">Thêm nhiều acc vào kho cùng lúc. Chế độ Nhập nhanh và TXT dùng 1 acc mỗi dòng, dạng username|password hoặc username|password|price|kind|rank. Dòng trống và dòng bắt đầu bằng # được bỏ qua. Kind là random, info hoặc white (mặc định random).</p>
+            </div>
+          </div>
+          <div class="tab-row" role="tablist" aria-label="Chế độ nhập tài khoản">
+            <button class="btn btn-secondary tab-btn active" id="bulkTabChat" type="button" role="tab" aria-selected="true">Nhập nhanh</button>
+            <button class="btn btn-secondary tab-btn" id="bulkTabJson" type="button" role="tab" aria-selected="false">JSON</button>
+            <button class="btn btn-secondary tab-btn" id="bulkTabTxt" type="button" role="tab" aria-selected="false">TXT</button>
+          </div>
+          <div id="bulkChatPane" class="tab-pane">
+            <div class="field">
+              <label for="bulkChat">Danh sách acc — mỗi dòng 1 acc</label>
+              <textarea class="input bulk-ta" id="bulkChat" rows="8" placeholder="fakeuser123|fakepass123&#10;fakeuser456|fakepass456|18000|info|Cao Thủ"></textarea>
+            </div>
+            <button class="btn btn-primary" id="bulkChatBtn" type="button">Gửi</button>
+          </div>
+          <div id="bulkJsonPane" class="tab-pane hidden">
+            <div class="field">
+              <label>Kéo thả file .json vào đây — hoặc bấm để chọn file</label>
+              <div class="drop-zone" id="bulkJsonDrop" tabindex="0" role="button" aria-label="Kéo thả file JSON vào đây hoặc bấm để chọn file">
+                <p class="drop-hint">Kéo thả file .json vào đây, hoặc bấm để chọn</p>
+                <input class="file-input hidden" id="bulkJsonFile" type="file" accept=".json,application/json">
+              </div>
+            </div>
+            <div class="field">
+              <label for="bulkJson">Mảng JSON các account</label>
+              <textarea class="input bulk-ta" id="bulkJson" rows="8" placeholder='[{"username":"fakeuser123","password":"fakepass123","price":18000,"kind":"random"}]'></textarea>
+            </div>
+            <button class="btn btn-primary" id="bulkJsonBtn" type="button">Gửi</button>
+          </div>
+          <div id="bulkTxtPane" class="tab-pane hidden">
+            <div class="field">
+              <label>Kéo thả file .txt vào đây — hoặc bấm để chọn file</label>
+              <div class="drop-zone" id="bulkTxtDrop" tabindex="0" role="button" aria-label="Kéo thả file TXT vào đây hoặc bấm để chọn file">
+                <p class="drop-hint">Kéo thả file .txt vào đây, hoặc bấm để chọn</p>
+                <input class="file-input hidden" id="bulkTxtFile" type="file" accept=".txt,text/plain">
+              </div>
+            </div>
+            <div class="field">
+              <label for="bulkTxt">Nội dung file đã load</label>
+              <textarea class="input bulk-ta" id="bulkTxt" rows="8" readonly></textarea>
+            </div>
+            <button class="btn btn-primary" id="bulkTxtBtn" type="button">Gửi</button>
+          </div>
+          <p class="err" id="bulkErr" role="alert"></p>
+          <div id="bulkOut" class="out-block"></div>
+        </section>
+
+        <section class="card section-gap" id="sec-sold">
+          <div class="card-head">
+            <div>
+              <h3>Đơn đã bán qua web</h3>
+              <p class="sub">Danh sách mã acc đã bán qua web, mới nhất ở trên.</p>
+            </div>
+            <div class="card-tools">
+              <button class="btn btn-secondary btn-sm" id="soldCheckAllBtn" type="button">Tải trạng thái check</button>
+              <button class="btn btn-secondary btn-sm" id="soldSortBtn" type="button" aria-pressed="false">Cũ nhất trước</button>
+            </div>
+          </div>
+          <div class="search-row">
+            <div class="field">
+              <label for="soldSearch">Lọc đơn đã bán</label>
+              <input class="input" id="soldSearch" type="text" placeholder="Lọc theo mã acc hoặc người mua…" autocomplete="off">
+            </div>
+          </div>
+          <div id="soldOut"></div>
+        </section>
+
+        <section class="card section-gap" id="sec-check">
+          <div class="card-head">
+            <div>
+              <h3>Check acc</h3>
+              <p class="sub">Kiểm tra trạng thái ban của acc đã bán qua web. Nhập mã acc rồi bấm “Xem kết quả” để đọc kết quả check gần nhất. “Kiểm tra ngay” chạy check mới — chỉ áp dụng cho đơn do chính tài khoản admin này mua (tối đa 5 lần/giờ); acc còn trong kho hoặc đơn của khách khác backend chưa hỗ trợ check theo lệnh admin.</p>
+            </div>
+          </div>
+          <div class="search-row">
+            <div class="field">
+              <label for="checkCode">Mã acc</label>
+              <input class="input mono" id="checkCode" type="text" placeholder="Ví dụ: LQ1222" autocomplete="off">
+            </div>
+            <button class="btn btn-primary" id="checkViewBtn" type="button">Xem kết quả</button>
+            <button class="btn btn-secondary" id="checkRunBtn" type="button">Kiểm tra ngay</button>
+          </div>
+          <div class="check-progress hidden" id="checkProgressWrap">
+            <div class="progress-track"><div class="progress-bar" id="checkProgressBar"></div></div>
+            <p class="note" id="checkProgressMsg">Đang kiểm tra…</p>
+          </div>
+          <p class="err" id="checkErr" role="alert"></p>
+          <div id="checkOut" class="out-block"></div>
+        </section>
+
+        <section class="card section-gap" id="sec-loginhist">
+          <div class="card-head">
+            <div>
+              <h3>Lịch sử đăng nhập</h3>
+              <p class="sub">Mọi lần đăng nhập web — cả thành công lẫn thất bại — mới nhất ở trên. Dùng để quản lý tài khoản và bảo hành khi có đăng nhập lạ (xem IP và thiết bị).</p>
+            </div>
+          </div>
+          <div class="search-row">
+            <div class="field">
+              <label for="loginHistUser">Lọc theo tài khoản</label>
+              <input class="input" id="loginHistUser" type="text" placeholder="Ví dụ: nhatdz (để trống = tất cả)" autocomplete="off">
+            </div>
+            <button class="btn btn-primary" id="loginHistFilterBtn" type="button">Lọc</button>
+            <button class="btn btn-secondary" id="loginHistRefreshBtn" type="button">Làm mới</button>
+          </div>
+          <div class="tab-row" role="group" aria-label="Lọc theo kết quả đăng nhập">
+            <button class="btn btn-secondary tab-btn active" id="histFilterAll" type="button" data-hist="all" aria-pressed="true">Tất cả</button>
+            <button class="btn btn-secondary tab-btn" id="histFilterOk" type="button" data-hist="ok" aria-pressed="false">Thành công</button>
+            <button class="btn btn-secondary tab-btn" id="histFilterFail" type="button" data-hist="fail" aria-pressed="false">Thất bại</button>
+          </div>
+          <div id="loginHistOut" class="out-block"></div>
+        </section>
+
+        <section class="card section-gap" id="sec-users">
+          <div class="card-head">
+            <div>
+              <h3>Số dư &amp; tài khoản web</h3>
+              <p class="sub">Đặt lại / cộng tiền và xem số dư cho tài khoản web.</p>
+            </div>
+          </div>
+          <div class="search-row">
+            <div class="field">
+              <label for="balUser">Tên tài khoản web</label>
+              <input class="input" id="balUser" type="text" placeholder="Ví dụ: nhatdz" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="balAmt">Số tiền (đ)</label>
+              <input class="input mono" id="balAmt" type="number" placeholder="50000" autocomplete="off">
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="setBalBtn" type="button">Đặt lại số dư</button>
+            <button class="btn btn-secondary" id="addBalBtn" type="button">Cộng / trừ tiền</button>
+            <button class="btn btn-secondary" id="checkBalBtn" type="button">Xem tiền</button>
+          </div>
+          <p class="err" id="balErr" role="alert"></p>
+          <div id="balOut" class="out-block"></div>
+          <div class="divider">
+            <div class="row-flex">
+              <h3 class="mb-0">Tài khoản web</h3>
+              <button class="btn btn-secondary" id="usersBtn" type="button">Tải danh sách</button>
+            </div>
+            <div class="search-row">
+              <div class="field">
+                <label for="usersSearch">Tìm tài khoản</label>
+                <input class="input" id="usersSearch" type="text" placeholder="Lọc theo tên tài khoản…" autocomplete="off">
+              </div>
+            </div>
+            <div class="tab-row" role="group" aria-label="Lọc tài khoản theo vai trò">
+              <button class="btn btn-secondary tab-btn active" id="roleFilterAll" type="button" data-role="all" aria-pressed="true">Tất cả</button>
+              <button class="btn btn-secondary tab-btn" id="roleFilterUser" type="button" data-role="user" aria-pressed="false">User</button>
+              <button class="btn btn-secondary tab-btn" id="roleFilterAdmin" type="button" data-role="admin" aria-pressed="false">Admin</button>
+              <button class="btn btn-secondary tab-btn" id="roleFilterSeller" type="button" data-role="seller" aria-pressed="false">Seller</button>
+            </div>
+            <div id="usersOut" class="out-block"></div>
+            <p class="err" id="usersErr" role="alert"></p>
+          </div>
+          <div class="divider">
+            <h3>Đổi mật khẩu</h3>
+            <p class="sub">Đổi mật khẩu đăng nhập web cho 1 tài khoản. Mật khẩu mới từ 6–64 ký tự. Đổi xong, mọi phiên đăng nhập cũ của tài khoản đó bị vô hiệu và phải đăng nhập lại bằng mật khẩu mới.</p>
+            <div class="search-row">
+              <div class="field">
+                <label for="pwUser">Tên tài khoản web</label>
+                <input class="input" id="pwUser" type="text" placeholder="Ví dụ: nhatdz" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="pwNew">Mật khẩu mới</label>
+                <input class="input" id="pwNew" type="password" placeholder="Mật khẩu mới (6–64 ký tự)" autocomplete="new-password">
+              </div>
+              <div class="field">
+                <label for="pwConfirm">Nhập lại mật khẩu mới</label>
+                <input class="input" id="pwConfirm" type="password" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password">
+              </div>
+              <button class="btn btn-primary" id="pwBtn" type="button">Đổi mật khẩu</button>
+            </div>
+            <p class="err" id="pwErr" role="alert"></p>
+            <div id="pwOut" class="out-block"></div>
+          </div>
+        </section>
+
+        <section class="card section-gap" id="sec-seller">
+          <div class="card-head">
+            <div>
+              <h3>Duyệt gian hàng</h3>
+              <p class="sub">Yêu cầu mở gian hàng của user, mới nhất ở trên. Duyệt để tài khoản thành seller và tạo gian hàng, Từ chối để đóng yêu cầu.</p>
+            </div>
+            <div class="card-tools">
+              <button class="btn btn-secondary" id="sellerReqBtn" type="button">Tải danh sách</button>
+            </div>
+          </div>
+          <div id="sellerReqOut" class="out-block"></div>
+          <p class="err" id="sellerReqErr" role="alert"></p>
+        </section>
+
+        <section class="card section-gap" id="sec-fee">
+          <div class="card-head">
+            <div>
+              <h3>Phí gian hàng</h3>
+              <p class="sub">Phí admin thu trên mỗi acc seller bán được. Percent = % giá bán, Fixed = số tiền cố định (đ) mỗi acc.</p>
+            </div>
+            <div class="card-tools">
+              <button class="btn btn-secondary" id="feeLoadBtn" type="button">Tải phí hiện tại</button>
+            </div>
+          </div>
+          <div id="feeOut" class="out-block"></div>
+          <div class="search-row">
+            <div class="field">
+              <label for="feeType">Loại phí</label>
+              <select class="input" id="feeType">
+                <option value="percent">Theo % giá bán</option>
+                <option value="fixed">Cố định mỗi acc (đ)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="feeValue">Giá trị</label>
+              <input class="input mono" id="feeValue" type="number" step="any" min="0" placeholder="10" autocomplete="off">
+            </div>
+            <button class="btn btn-primary" id="feeSaveBtn" type="button">Lưu phí</button>
+          </div>
+          <p class="err" id="feeErr" role="alert"></p>
+        </section>
+
+        <section class="card section-gap" id="sec-music">
+          <div class="card-head">
+            <div>
+              <h3>Nhạc</h3>
+              <p class="sub">Tải nhạc lên để phát trên trang store. File chấp nhận: .mp3, .wav, .ogg, .m4a (tối đa 20 MB mỗi file).</p>
+            </div>
+            <div class="card-tools">
+              <button class="btn btn-secondary" id="musicRefreshBtn" type="button">Tải lại danh sách</button>
+            </div>
           </div>
           <div class="field">
-            <label for="editPrice">Giá mới (đ)</label>
-            <input class="input mono" id="editPrice" type="number" placeholder="18000" autocomplete="off">
+            <label for="musicFile">File nhạc</label>
+            <div class="drop-zone" id="musicDrop" tabindex="0" role="button" aria-label="Kéo thả file nhạc vào đây hoặc bấm để chọn file">
+              <p class="drop-hint">Kéo thả file nhạc vào đây, hoặc bấm để chọn file</p>
+              <input class="file-input hidden" id="musicFile" type="file" accept=".mp3,.wav,.ogg,.m4a,audio/*">
+            </div>
           </div>
-          <button class="btn btn-primary" id="editBtn" type="button">Lưu giá mới</button>
-        </div>
-        <p class="err" id="editErr" role="alert"></p>
-        <div id="editOut" class="out-block"></div>
-      </div>
-    </section>
-
-    <section class="card section-gap">
-      <h3>Thêm tài khoản</h3>
-      <p class="sub">Thêm nhiều acc vào kho cùng lúc. Chế độ Nhập nhanh và TXT dùng 1 acc mỗi dòng, dạng username|password hoặc username|password|price|kind|rank. Dòng trống và dòng bắt đầu bằng # được bỏ qua. Kind là random, info hoặc white (mặc định random).</p>
-      <div class="tab-row" role="tablist" aria-label="Chế độ nhập tài khoản">
-        <button class="btn btn-secondary tab-btn active" id="bulkTabChat" type="button" role="tab" aria-selected="true">Nhập nhanh</button>
-        <button class="btn btn-secondary tab-btn" id="bulkTabJson" type="button" role="tab" aria-selected="false">JSON</button>
-        <button class="btn btn-secondary tab-btn" id="bulkTabTxt" type="button" role="tab" aria-selected="false">TXT</button>
-      </div>
-      <div id="bulkChatPane" class="tab-pane">
-        <div class="field">
-          <label for="bulkChat">Danh sách acc — mỗi dòng 1 acc</label>
-          <textarea class="input bulk-ta" id="bulkChat" rows="8" placeholder="fakeuser123|fakepass123&#10;fakeuser456|fakepass456|18000|info|Cao Thủ"></textarea>
-        </div>
-        <button class="btn btn-primary" id="bulkChatBtn" type="button">Gửi</button>
-      </div>
-      <div id="bulkJsonPane" class="tab-pane hidden">
-        <div class="field">
-          <label>Kéo thả file .json vào đây — hoặc bấm để chọn file</label>
-          <div class="drop-zone" id="bulkJsonDrop" tabindex="0" role="button" aria-label="Kéo thả file JSON vào đây hoặc bấm để chọn file">
-            <p class="drop-hint">Kéo thả file .json vào đây, hoặc bấm để chọn</p>
-            <input class="file-input hidden" id="bulkJsonFile" type="file" accept=".json,application/json">
+          <div class="field preview-vol">
+            <label for="previewVol">Âm lượng nghe thử</label>
+            <input type="range" id="previewVol" min="0" max="100" value="80">
           </div>
-        </div>
-        <div class="field">
-          <label for="bulkJson">Mảng JSON các account</label>
-          <textarea class="input bulk-ta" id="bulkJson" rows="8" placeholder='[{"username":"fakeuser123","password":"fakepass123","price":18000,"kind":"random"}]'></textarea>
-        </div>
-        <button class="btn btn-primary" id="bulkJsonBtn" type="button">Gửi</button>
-      </div>
-      <div id="bulkTxtPane" class="tab-pane hidden">
-        <div class="field">
-          <label>Kéo thả file .txt vào đây — hoặc bấm để chọn file</label>
-          <div class="drop-zone" id="bulkTxtDrop" tabindex="0" role="button" aria-label="Kéo thả file TXT vào đây hoặc bấm để chọn file">
-            <p class="drop-hint">Kéo thả file .txt vào đây, hoặc bấm để chọn</p>
-            <input class="file-input hidden" id="bulkTxtFile" type="file" accept=".txt,text/plain">
-          </div>
-        </div>
-        <div class="field">
-          <label for="bulkTxt">Nội dung file đã load</label>
-          <textarea class="input bulk-ta" id="bulkTxt" rows="8" readonly></textarea>
-        </div>
-        <button class="btn btn-primary" id="bulkTxtBtn" type="button">Gửi</button>
-      </div>
-      <p class="err" id="bulkErr" role="alert"></p>
-      <div id="bulkOut" class="out-block"></div>
-    </section>
+          <button class="btn btn-primary" id="musicUploadBtn" type="button">Tải lên</button>
+          <p class="err" id="musicErr" role="alert"></p>
+          <div id="musicOut" class="out-block"></div>
+          <p class="note">File nhạc lưu trên backend Render (ổ đĩa tạm) nên sẽ mất khi backend redeploy — cần upload lại sau mỗi lần redeploy.</p>
+        </section>
+      </section>
+    </main>
 
-    <section class="card section-gap">
-      <div class="row-flex">
-        <h3 class="mb-0">Nhạc</h3>
-        <button class="btn btn-secondary" id="musicRefreshBtn" type="button">Tải lại danh sách</button>
-      </div>
-      <p class="sub">Tải nhạc lên để phát trên trang store. File chấp nhận: .mp3, .wav, .ogg, .m4a (tối đa 20 MB mỗi file).</p>
-      <div class="field">
-        <label for="musicFile">File nhạc</label>
-        <div class="drop-zone" id="musicDrop" tabindex="0" role="button" aria-label="Kéo thả file nhạc vào đây hoặc bấm để chọn file">
-          <p class="drop-hint">Kéo thả file nhạc vào đây, hoặc bấm để chọn file</p>
-          <input class="file-input hidden" id="musicFile" type="file" accept=".mp3,.wav,.ogg,.m4a,audio/*">
-        </div>
-      </div>
-      <div class="field preview-vol">
-        <label for="previewVol">Âm lượng nghe thử</label>
-        <input type="range" id="previewVol" min="0" max="100" value="80">
-      </div>
-      <button class="btn btn-primary" id="musicUploadBtn" type="button">Tải lên</button>
-      <p class="err" id="musicErr" role="alert"></p>
-      <div id="musicOut" class="out-block"></div>
-      <p class="note">File nhạc lưu trên backend Render (ổ đĩa tạm) nên sẽ mất khi backend redeploy — cần upload lại sau mỗi lần redeploy.</p>
-    </section>
-
-    <section class="card section-gap">
-      <h3>Đơn đã bán qua web</h3>
-      <p class="sub">Danh sách mã acc đã bán qua web, mới nhất ở trên.</p>
-      <div id="soldOut"></div>
-    </section>
-
-    <section class="card section-gap">
-      <h3>Lịch sử đăng nhập</h3>
-      <p class="sub">Mọi lần đăng nhập web — cả thành công lẫn thất bại — mới nhất ở trên. Dùng để quản lý tài khoản và bảo hành khi có đăng nhập lạ (xem IP và thiết bị).</p>
-      <div class="search-row">
-        <div class="field">
-          <label for="loginHistUser">Lọc theo tài khoản</label>
-          <input class="input" id="loginHistUser" type="text" placeholder="Ví dụ: nhatdz (để trống = tất cả)" autocomplete="off">
-        </div>
-        <button class="btn btn-primary" id="loginHistFilterBtn" type="button">Lọc</button>
-        <button class="btn btn-secondary" id="loginHistRefreshBtn" type="button">Làm mới</button>
-      </div>
-      <div id="loginHistOut" class="out-block"></div>
-    </section>
-
-    <section class="card section-gap">
-      <h3>Số dư &amp; tài khoản web</h3>
-      <p class="sub">Đặt lại / cộng tiền và xem số dư cho tài khoản web.</p>
-      <div class="search-row">
-        <div class="field">
-          <label for="balUser">Tên tài khoản web</label>
-          <input class="input" id="balUser" type="text" placeholder="Ví dụ: nhatdz" autocomplete="off">
-        </div>
-        <div class="field">
-          <label for="balAmt">Số tiền (đ)</label>
-          <input class="input mono" id="balAmt" type="number" placeholder="50000" autocomplete="off">
-        </div>
-      </div>
-      <div class="btn-row">
-        <button class="btn btn-primary" id="setBalBtn" type="button">Đặt lại số dư</button>
-        <button class="btn btn-secondary" id="addBalBtn" type="button">Cộng / trừ tiền</button>
-        <button class="btn btn-secondary" id="checkBalBtn" type="button">Xem tiền</button>
-      </div>
-      <p class="err" id="balErr" role="alert"></p>
-      <div id="balOut" class="out-block"></div>
-      <div class="divider">
-        <div class="row-flex">
-          <h3 class="mb-0">Tài khoản web</h3>
-          <button class="btn btn-secondary" id="usersBtn" type="button">Tải danh sách</button>
-        </div>
-        <div class="tab-row" role="group" aria-label="Lọc tài khoản theo vai trò">
-          <button class="btn btn-secondary tab-btn active" id="roleFilterAll" type="button" data-role="all" aria-pressed="true">Tất cả</button>
-          <button class="btn btn-secondary tab-btn" id="roleFilterUser" type="button" data-role="user" aria-pressed="false">User</button>
-          <button class="btn btn-secondary tab-btn" id="roleFilterAdmin" type="button" data-role="admin" aria-pressed="false">Admin</button>
-          <button class="btn btn-secondary tab-btn" id="roleFilterSeller" type="button" data-role="seller" aria-pressed="false">Seller</button>
-        </div>
-        <div id="usersOut" class="out-block"></div>
-        <p class="err" id="usersErr" role="alert"></p>
-      </div>
-      <div class="divider">
-        <h3>Đổi mật khẩu</h3>
-        <p class="sub">Đổi mật khẩu đăng nhập web cho 1 tài khoản. Mật khẩu mới từ 6–64 ký tự. Đổi xong, mọi phiên đăng nhập cũ của tài khoản đó bị vô hiệu và phải đăng nhập lại bằng mật khẩu mới.</p>
-        <div class="search-row">
-          <div class="field">
-            <label for="pwUser">Tên tài khoản web</label>
-            <input class="input" id="pwUser" type="text" placeholder="Ví dụ: nhatdz" autocomplete="off">
-          </div>
-          <div class="field">
-            <label for="pwNew">Mật khẩu mới</label>
-            <input class="input" id="pwNew" type="password" placeholder="Mật khẩu mới (6–64 ký tự)" autocomplete="new-password">
-          </div>
-          <div class="field">
-            <label for="pwConfirm">Nhập lại mật khẩu mới</label>
-            <input class="input" id="pwConfirm" type="password" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password">
-          </div>
-          <button class="btn btn-primary" id="pwBtn" type="button">Đổi mật khẩu</button>
-        </div>
-        <p class="err" id="pwErr" role="alert"></p>
-        <div id="pwOut" class="out-block"></div>
-      </div>
-    </section>
-
-    <section class="card section-gap">
-      <div class="row-flex">
-        <h3 class="mb-0">Duyệt gian hàng</h3>
-        <button class="btn btn-secondary" id="sellerReqBtn" type="button">Tải danh sách</button>
-      </div>
-      <p class="sub">Yêu cầu mở gian hàng của user, mới nhất ở trên. Duyệt để tài khoản thành seller và tạo gian hàng, Từ chối để đóng yêu cầu.</p>
-      <div id="sellerReqOut" class="out-block"></div>
-      <p class="err" id="sellerReqErr" role="alert"></p>
-    </section>
-
-    <section class="card section-gap">
-      <div class="row-flex">
-        <h3 class="mb-0">Phí gian hàng</h3>
-        <button class="btn btn-secondary" id="feeLoadBtn" type="button">Tải phí hiện tại</button>
-      </div>
-      <p class="sub">Phí admin thu trên mỗi acc seller bán được. Percent = % giá bán, Fixed = số tiền cố định (đ) mỗi acc.</p>
-      <div id="feeOut" class="out-block"></div>
-      <div class="search-row">
-        <div class="field">
-          <label for="feeType">Loại phí</label>
-          <select class="input" id="feeType">
-            <option value="percent">Theo % giá bán</option>
-            <option value="fixed">Cố định mỗi acc (đ)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="feeValue">Giá trị</label>
-          <input class="input mono" id="feeValue" type="number" step="any" min="0" placeholder="10" autocomplete="off">
-        </div>
-        <button class="btn btn-primary" id="feeSaveBtn" type="button">Lưu phí</button>
-      </div>
-      <p class="err" id="feeErr" role="alert"></p>
-    </section>
-  </section>
-</main>
-
-<footer>
-  <div class="container">AnhDev Admin · không hiển thị tài khoản/mật khẩu acc game.</div>
-</footer>
+    <footer class="page-footer">
+      AnhDev Admin · không hiển thị tài khoản/mật khẩu acc game.
+    </footer>
+  </div>
+</div>
 
 <div id="toast" aria-live="polite"></div>
 
