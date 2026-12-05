@@ -394,6 +394,47 @@ function setFile(w, inputId, name, text, type){
   check("m. admin.js không chứa mật khẩu test thật (chỉ code, không credential)",
     adminJs.indexOf("fakepass") === -1 && adminJs.indexOf("test123456") === -1);
 
+  console.log("== n. kéo-thả file JSON/TXT vào drop-zone (28/11: chọn tệp -> kéo thả) ==");
+  check("n1. 2 drop-zone tồn tại, chứa input file ẩn",
+    !!d.querySelector("#bulkJsonDrop") && !!d.querySelector("#bulkTxtDrop") &&
+    !!d.querySelector("#bulkJsonDrop #bulkJsonFile") && !!d.querySelector("#bulkTxtDrop #bulkTxtFile") &&
+    d.querySelector("#bulkJsonFile").classList.contains("hidden") &&
+    d.querySelector("#bulkTxtFile").classList.contains("hidden"));
+  function dropFile(w, zoneId, name, text, type){
+    const z = w.document.querySelector(zoneId);
+    const f = new w.File([text], name, { type: type });
+    const ev = new w.Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "dataTransfer", { value: { files: [f] } });
+    z.dispatchEvent(ev);
+  }
+  d.querySelector("#bulkTabJson").click();
+  dropFile(w, "#bulkJsonDrop", "acc-drop.json",
+    '[{"username":"fakeuser123","password":"fakepass123","kind":"white"}]', "application/json");
+  await sleep(200);
+  check("n2. thả .json vào drop-zone JSON -> textarea hiện đúng nội dung",
+    d.querySelector("#bulkJson").value.indexOf('"username":"fakeuser123"') !== -1,
+    d.querySelector("#bulkJson").value);
+  check("n3. toast 'Đã load file acc-drop.json.'",
+    toasts(w).some(function(t){ return t.indexOf("Đã load file acc-drop.json.") !== -1; }),
+    JSON.stringify(toasts(w)));
+  d.querySelector("#bulkTabTxt").click();
+  dropFile(w, "#bulkTxtDrop", "acc-drop.txt",
+    "fakeuser123|fakepass123\nfakeuser456|fakepass456|18000|info|Cao Thủ\n", "text/plain");
+  await sleep(200);
+  check("n4. thả .txt vào drop-zone TXT -> textarea hiện đúng nội dung",
+    d.querySelector("#bulkTxt").value.indexOf("fakeuser123|fakepass123") !== -1 &&
+    d.querySelector("#bulkTxt").value.indexOf("fakeuser456|fakepass456|18000|info|Cao Thủ") !== -1,
+    d.querySelector("#bulkTxt").value);
+  d.querySelector("#bulkTabJson").click();
+  d.querySelector("#bulkJson").value = "";
+  d.querySelector("#bulkErr").textContent = "";
+  dropFile(w, "#bulkJsonDrop", "anh.png", "not json", "image/png");
+  await sleep(200);
+  check("n5. thả file sai đuôi (.png) vào drop-zone JSON -> báo lỗi, textarea không đổi",
+    d.querySelector("#bulkErr").textContent.indexOf("Chỉ nhận file .json.") !== -1 &&
+    d.querySelector("#bulkJson").value === "",
+    d.querySelector("#bulkErr").textContent);
+
   console.log("\n==== KẾT QUẢ: " + pass + " PASS, " + fail + " FAIL ====");
   if (failures.length) console.log("FAILED: " + failures.join(" | "));
   process.exit(fail ? 1 : 0);
