@@ -1,49 +1,57 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="vi">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark" />
-    <meta http-equiv="refresh" content="0; url=https://shoplq.duckdns.org/" />
-    <link rel="canonical" href="https://shoplq.duckdns.org/" />
-    <title>AnhDev Store đã chuyển nhà</title>
-    <script>
-      // Chuyển ngay sang web mới, giữ nguyên query + hash (vd link tìm mã acc).
-      location.replace(
-        "https://shoplq.duckdns.org/" + location.search + location.hash
-      );
-    </script>
-    <style>
-      body {
-        margin: 0;
-        min-height: 100vh;
-        display: grid;
-        place-items: center;
-        background: #06231c;
-        color: #f5ead2;
-        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-        text-align: center;
-        padding: 24px;
-        box-sizing: border-box;
-      }
-      h1 { font-size: 1.4rem; margin: 0 0 8px; }
-      p { margin: 0 0 20px; opacity: 0.85; }
-      a {
-        display: inline-block;
-        padding: 12px 28px;
-        border-radius: 999px;
-        background: #d4af37;
-        color: #06231c;
-        font-weight: 700;
-        text-decoration: none;
-      }
-    </style>
-  </head>
-  <body>
-    <main>
-      <h1>AnhDev Store đã chuyển sang địa chỉ mới</h1>
-      <p>Đang chuyển bạn tới shoplq.duckdns.org… Nếu trang không tự chuyển, bấm nút bên dưới.</p>
-      <a href="https://shoplq.duckdns.org/">Vào AnhDev Store</a>
-    </main>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnhDev Store — Shop đã chuyển sang địa chỉ mới</title>
+<!--
+  AnhDev Store: trang chuyển hướng từ link GitHub Pages cũ sang web mới.
+  Web mới: https://shoplq.duckdns.org (live, shop đã mở bán 06/12/2026).
+-->
+<script>
+(function () {
+  var NEW_BASE = "https://shoplq.duckdns.org";
+
+  // Đường dẫn cũ trên GitHub Pages: /anhdev-store/<trang>
+  // Bỏ tiền tố /anhdev-store, giữ nguyên trang + query + hash.
+  var path = window.location.pathname.replace(/^\/anhdev-store(?=\/|$)/, "");
+  if (path === "" || path === "/") path = "/index.html";
+
+  // Chỉ cho phép các trang đã biết; trang lạ -> về trang chủ web mới.
+  var known = ["/index.html", "/admin.html", "/seller.html", "/login.html"];
+  if (known.indexOf(path) === -1) path = "/index.html";
+
+  var target = NEW_BASE + path + window.location.search + window.location.hash;
+
+  // Hiện link thủ công phòng khi JS/meta refresh bị chặn.
+  window.__redirectTarget = target;
+  document.addEventListener("DOMContentLoaded", function () {
+    var a = document.getElementById("manual-link");
+    if (a) { a.href = target; a.textContent = target; }
+  });
+
+  // Chuyển hướng ngay (replace để nút Back không quay lại trang này).
+  window.location.replace(target);
+})();
+</script>
+<!-- Dự phòng khi tắt JavaScript: về trang chủ web mới sau 3 giây. -->
+<meta http-equiv="refresh" content="3; url=https://shoplq.duckdns.org/index.html">
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: #090d0c; color: #f6f4ee; margin: 0;
+         display: flex; min-height: 100vh; align-items: center; justify-content: center; }
+  .box { text-align: center; padding: 32px 24px; max-width: 520px; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  p { color: #c9c4b8; line-height: 1.6; margin: 0 0 16px; }
+  a { color: #10b981; word-break: break-all; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h1>Shop đã chuyển sang địa chỉ mới</h1>
+    <p>AnhDev Store đã chuyển nhà. Bạn sẽ được chuyển tự động trong giây lát.
+       Nếu không tự chuyển, bấm vào link dưới đây:</p>
+    <p><a id="manual-link" href="https://shoplq.duckdns.org/index.html">https://shoplq.duckdns.org/index.html</a></p>
+  </div>
+</body>
 </html>
