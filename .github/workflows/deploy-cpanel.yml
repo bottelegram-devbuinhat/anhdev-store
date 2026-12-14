@@ -1,0 +1,93 @@
+name: Deploy to cPanel (manual, verify first)
+
+# Manual only. Default mode is verify (read-only, no writes on the host).
+# Deploy mode overwrites files in ~/public_html from this repository.
+# WARNING: sync the live source into this repo before ever using deploy mode,
+# otherwise an old repo state will regress the live shop.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "verify = read-only SSH check; deploy = upload frontend to public_html"
+        type: choice
+        options: [verify, deploy]
+        default: verify
+        required: true
+      confirm:
+        description: "Type DEPLOY to allow deploy mode (ignored in verify mode)"
+        type: string
+        default: ""
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpanel-deploy
+  cancel-in-progress: false
+
+jobs:
+  cpanel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SSH_HOST: ${{ secrets.CPANEL_SSH_HOST }}
+      SSH_USER: ${{ secrets.CPANEL_SSH_USER }}
+      SSH_PORT: ${{ secrets.CPANEL_SSH_PORT }}
+    steps:
+      - name: Guard deploy confirmation
+        if: inputs.mode == 'deploy' && inputs.confirm != 'DEPLOY'
+        run: |
+          echo "::error::Deploy mode requires confirm=DEPLOY"
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check required secrets are present (values never printed)
+        run: |
+          test -n "$SSH_HOST" || { echo "::error::Missing secret CPANEL_SSH_HOST"; exit 1; }
+          test -n "$SSH_USER" || { echo "::error::Missing secret CPANEL_SSH_USER"; exit 1; }
+          test -n "${{ secrets.CPANEL_SSH_PRIVATE_KEY }}" || { echo "::error::Missing secret CPANEL_SSH_PRIVATE_KEY"; exit 1; }
+          test -n "${{ secrets.CPANEL_SSH_KNOWN_HOSTS }}" || { echo "::error::Missing secret CPANEL_SSH_KNOWN_HOSTS"; exit 1; }
+          echo "All required secrets are set."
+
+      - name: Install SSH key and known_hosts
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.CPANEL_SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.CPANEL_SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Verify SSH access (read-only)
+        run: |
+          ssh -p "${SSH_PORT:-22}" -o BatchMode=yes -o ConnectTimeout=15 \
+            "$SSH_USER@$SSH_HOST" \
+            'echo "user=$(whoami)"; echo "home=$PWD"; echo "host=$(hostname)"; test -d "$HOME/public_html" && echo "public_html=OK" || echo "public_html=MISSING"; command -v rsync >/dev/null && echo "rsync=OK" || echo "rsync=missing (tar deploy still works)"; ls "$HOME/public_html" | head -20'
+
+      - name: Backup current public_html on host
+        if: inputs.mode == 'deploy'
+        run: |
+          ssh -p "${SSH_PORT:-22}" -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
+            'mkdir -p "$HOME/backups" && tar -czf "$HOME/backups/public_html-before-actions-$(date +%Y%m%d-%H%M%S).tgz" -C "$HOME" public_html && ls -lh "$HOME/backups" | tail -3'
+
+      - name: Deploy frontend via tar over SSH (no delete)
+        if: inputs.mode == 'deploy'
+        run: |
+          tar -czf - \
+            --exclude='./.git' \
+            --exclude='./.github' \
+            --exclude='./REPORT.md' \
+            --exclude='./REPORT2.md' \
+            --exclude='*.bak*' \
+            --exclude='*.zip' \
+            --exclude='./stock.json' \
+            . | ssh -p "${SSH_PORT:-22}" -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
+              'tar -xzf - -C "$HOME/public_html" && find "$HOME/public_html" -type f -name "*.html" -exec chmod 644 {} + && echo deploy-ok'
+
+      - name: Health check (read-only)
+        if: inputs.mode == 'deploy'
+        run: |
+          curl -fsS -o /dev/null -w "storefront HTTP %{http_code}\n" https://shoplq.duckdns.org/
+          curl -fsS https://api-shoplq.duckdns.org/api/maintenance; echo
